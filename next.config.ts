@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  serverExternalPackages: ["@prisma/adapter-mariadb", "mariadb"],
   eslint: {
     ignoreDuringBuilds: true
   },

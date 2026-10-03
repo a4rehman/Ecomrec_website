@@ -15,24 +15,8 @@ function stringList(value: unknown): string[] {
   return value.split(",").map((item) => item.trim()).filter(Boolean);
 }
 
-export function isValidImageUrl(image: unknown): boolean {
-  if (typeof image !== "string") return false;
-  const trimmed = image.trim();
-  if (!trimmed) return false;
-  if (
-    trimmed.startsWith("data:") ||
-    trimmed.startsWith("blob:") ||
-    trimmed.startsWith("file:") ||
-    trimmed.includes("fakepath") ||
-    trimmed.includes("undefined") ||
-    trimmed.includes("null") ||
-    trimmed.startsWith("C:\\") ||
-    trimmed.startsWith("D:\\")
-  ) {
-    return false;
-  }
-  return trimmed.startsWith("http://") || trimmed.startsWith("https://") || trimmed.startsWith("/");
-}
+import { isValidImageUrl, normalizeCategory } from "@/lib/utils";
+export { isValidImageUrl, normalizeCategory };
 
 function publicImages(value: unknown): string[] {
   const images = stringList(value);
@@ -104,38 +88,44 @@ export function productWriteData(input: Omit<Product, "id">): Prisma.ProductUnch
   };
 }
 
-async function queryProducts(includeUnpublished = false): Promise<Product[]> {
+export async function queryProducts(includeUnpublished = false): Promise<Product[]> {
+  if (!process.env.DATABASE_URL) {
+    throw new Error("DATABASE_URL environment variable is not set.");
+  }
   try {
-    if (!process.env.DATABASE_URL) {
-      return [];
-    }
     const products = await prisma.product.findMany({
       where: includeUnpublished ? undefined : { status: "published", isActive: true },
       orderBy: { createdAt: "desc" },
     });
     return products.map(toProduct);
   } catch (error) {
-    console.warn("Prisma query failed:", error instanceof Error ? error.message : String(error));
-    return [];
+    console.error("[product-service] Database query failed:", error instanceof Error ? error.message : String(error));
+    throw error;
   }
 }
 
-// The public catalog is cached with tag 'products' which is invalidated immediately on any admin product mutation
+// The public catalog is cached with tag 'products' which is invalidated immediately on any admin product mutation.
+// If queryProducts throws an error on database failure, unstable_cache does NOT cache rejected promises.
 const cachedPublishedProducts = unstable_cache(
-  () => queryProducts(false),
-  ["published-products-v3"],
+  async () => {
+    return queryProducts(false);
+  },
+  ["published-products-v4"],
   { revalidate: 60, tags: ["products"] },
 );
 
-export async function listProducts(includeUnpublished = false): Promise<Product[]> {
-  return includeUnpublished ? queryProducts(true) : cachedPublishedProducts();
+export async function listProducts(includeUnpublished = false, bypassCache = false): Promise<Product[]> {
+  if (includeUnpublished || bypassCache) {
+    return queryProducts(includeUnpublished);
+  }
+  return cachedPublishedProducts();
 }
 
 export async function findProduct(identifier: string, includeInactive = false): Promise<Product | null> {
+  if (!process.env.DATABASE_URL) {
+    throw new Error("DATABASE_URL environment variable is not set.");
+  }
   try {
-    if (!process.env.DATABASE_URL) {
-      return null;
-    }
     const product = await prisma.product.findFirst({
       where: {
         OR: [{ id: identifier }, { slug: identifier }],
@@ -147,8 +137,8 @@ export async function findProduct(identifier: string, includeInactive = false): 
     }
     return toProduct(product);
   } catch (error) {
-    console.warn("Prisma findProduct failed:", error instanceof Error ? error.message : String(error));
-    return null;
+    console.error(`[product-service] findProduct failed for '${identifier}':`, error instanceof Error ? error.message : String(error));
+    throw error;
   }
 }
 
@@ -156,6 +146,7 @@ export function safeDatabaseMessage(error: unknown): string {
   if (error instanceof Prisma.PrismaClientInitializationError) return "Database connection is unavailable. Please contact the site administrator.";
   if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return "A product with this URL slug already exists.";
   if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2021") return "Product database table is not ready. The administrator must deploy the database migration.";
-  if (error instanceof Prisma.PrismaClientKnownRequestError && ["P1000", "P1001", "P1002"].includes(error.code)) return "Database connection is unavailable. Please contact the site administrator.";
+  if (error instanceof Prisma.PrismaClientKnownRequestError && ["P1000", "P1001", "P1002", "P2039"].includes(error.code)) return "Database connection is unavailable. Please contact the site administrator.";
   return "The product could not be saved. Please try again.";
 }
+

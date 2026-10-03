@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath, revalidateTag } from "next/cache";
 import type { Product } from "@/data/products";
-import { listProducts, productWriteData, safeDatabaseMessage, toProduct } from "@/lib/product-service";
+import { listProducts, normalizeCategory, productWriteData, safeDatabaseMessage, toProduct } from "@/lib/product-service";
 import { requireAdminSession } from "@/lib/admin-session";
 import { prisma } from "@/lib/db";
 
@@ -32,8 +32,11 @@ export async function GET(request: NextRequest) {
         ? NextResponse.json({ ok: true, product })
         : NextResponse.json({ ok: false, message: "Product not found" }, { status: 404 });
     }
-    const filtered = category && category !== "All"
-      ? products.filter((item) => item.category.toLowerCase() === category.toLowerCase())
+    const normCat = category ? normalizeCategory(category) : "all";
+    const filtered = normCat !== "all"
+      ? (normCat === "trending"
+          ? products.filter((item) => item.rating >= 4.8 || item.badge === "Bestseller")
+          : products.filter((item) => normalizeCategory(item.category) === normCat))
       : products;
     // The Hostinger database is geographically distant from some Vercel
     // regions. Cache public catalog reads at the edge so customers never wait

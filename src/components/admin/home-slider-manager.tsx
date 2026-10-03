@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { formatPrice } from "@/lib/utils";
 import type { Product } from "@/data/products";
 import type { HomeSliderItem } from "@/lib/slider-service";
-import { isValidImageUrl } from "@/lib/product-service";
+import { isValidImageUrl } from "@/lib/utils";
 
 interface HomeSliderManagerProps {
   products: Product[];

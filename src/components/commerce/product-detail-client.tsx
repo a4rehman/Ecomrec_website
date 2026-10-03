@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Heart, ZoomIn } from "lucide-react";
 import { Product } from "@/data/products";
 import { Button } from "@/components/ui/button";
-import { formatPrice } from "@/lib/utils";
+import { formatPrice, normalizeCategory } from "@/lib/utils";
 import { productImageAlt } from "@/lib/seo";
 import { useDispatch, useSelector } from "react-redux";
 import { addToCart, RootState, toggleWishlist, viewProduct, openCartDrawer } from "@/store/store";
@@ -17,7 +17,7 @@ import Link from "next/link";
 
 export function ProductDetailClient({ initialProduct, slug }: { initialProduct?: Product; slug: string }) {
   const { products, priceTier } = useSelector((s: RootState) => s.commerce);
-  const product = products.find((p) => p.slug === slug) || initialProduct;
+  const product = initialProduct || products.find((p) => p.slug === slug);
 
   if (!product) {
     return (
@@ -35,28 +35,28 @@ export function ProductDetailClient({ initialProduct, slug }: { initialProduct?:
 
 function getProductOccasion(category: string) {
   const map: Record<string, string> = {
-    "Bridal & Couture": "Weddings, mehndi and bridal events",
-    "Festive Chiffon": "Eid, festive gatherings and evening formals",
-    "Luxury Lawn": "Daytime formals and elegant summer events",
-    "Printed Lawn": "Everyday wear and casual summer outings",
-    "Winter Festive": "Winter formals and festive evenings",
-    "Everyday Essentials": "Casual daily wear and office style",
-    Sale: "Everyday wear and special occasions"
+    "bridal & couture": "Weddings, mehndi and bridal events",
+    "festive chiffon": "Eid, festive gatherings and evening formals",
+    "luxury lawn": "Daytime formals and elegant summer events",
+    "printed lawn": "Everyday wear and casual summer outings",
+    "winter festive": "Winter formals and festive evenings",
+    "everyday essentials": "Casual daily wear and office style",
+    sale: "Everyday wear and special occasions"
   };
-  return map[category] || "Versatile occasions, from casual to formal";
+  return map[normalizeCategory(category)] || "Versatile occasions, from casual to formal";
 }
 
 function getProductSeason(category: string) {
   const map: Record<string, string> = {
-    "Luxury Lawn": "Summer",
-    "Printed Lawn": "Summer",
-    "Winter Festive": "Winter",
-    "Festive Chiffon": "All season",
-    "Bridal & Couture": "All season",
-    "Everyday Essentials": "All season",
-    Sale: "All season"
+    "luxury lawn": "Summer",
+    "printed lawn": "Summer",
+    "winter festive": "Winter",
+    "festive chiffon": "All season",
+    "bridal & couture": "All season",
+    "everyday essentials": "All season",
+    sale: "All season"
   };
-  return map[category] || "All season";
+  return map[normalizeCategory(category)] || "All season";
 }
 
 function ProductDetailContent({ product, priceTier, products }: { product: Product; priceTier: string; products: Product[] }) {
@@ -69,11 +69,12 @@ function ProductDetailContent({ product, priceTier, products }: { product: Produ
   const recentlyViewedIds = useSelector((s: RootState) => s.commerce.recentlyViewed);
 
   const relatedProducts = useMemo(() => {
-    const sameCategory = products.filter((p) => p.id !== product.id && p.category === product.category);
+    const normCat = normalizeCategory(product.category);
+    const sameCategory = products.filter((p) => p.id !== product.id && normalizeCategory(p.category) === normCat);
     const priceTierFiltered = products.filter(
       (p) =>
         p.id !== product.id &&
-        p.category !== product.category &&
+        normalizeCategory(p.category) !== normCat &&
         (priceTier === "premium" ? p.price >= 5000 : priceTier === "simple" ? p.price < 5000 : true)
     );
     return [...sameCategory, ...priceTierFiltered].slice(0, 4);

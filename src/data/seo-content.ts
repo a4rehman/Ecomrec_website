@@ -75,8 +75,13 @@ export const categorySeoContent: Record<string, CategorySeoContent> = {
   }
 };
 
+import { normalizeCategory } from "@/lib/utils";
+
 export function getCategorySeoContent(category: string): CategorySeoContent | null {
-  return categorySeoContent[category] || null;
+  if (categorySeoContent[category]) return categorySeoContent[category];
+  const norm = normalizeCategory(category);
+  const foundKey = Object.keys(categorySeoContent).find((k) => normalizeCategory(k) === norm);
+  return foundKey ? categorySeoContent[foundKey] : null;
 }
 
 export type CategoryMeta = {
@@ -133,11 +138,15 @@ export const categoryMeta: Record<string, CategoryMeta> = {
 };
 
 export function getCategoryMeta(category: string): CategoryMeta {
+  if (categoryMeta[category]) return categoryMeta[category];
+  const norm = normalizeCategory(category);
+  const foundKey = Object.keys(categoryMeta).find((k) => normalizeCategory(k) === norm);
   return (
-    categoryMeta[category] || {
-      title: "Shop Women's Suits Online | Sawera Collection",
+    (foundKey ? categoryMeta[foundKey] : null) || {
+      title: `${category && category !== "All" ? `${category} | ` : ""}Shop Women's Suits Online | Sawera Collection`,
       description:
         "Browse Sawera Collection's full range of premium women's fashion — lawn, formal, festive & casual wear. Shop online in Pakistan with fast delivery."
     }
   );
 }
+

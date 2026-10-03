@@ -6,7 +6,7 @@ import { ArrowRight, ChevronLeft, ChevronRight, Star } from "lucide-react";
 import { motion, AnimatePresence, type Variants } from "framer-motion";
 import { useState, useEffect, useCallback, useRef } from "react";
 import type { Product } from "@/data/products";
-import { isValidImageUrl } from "@/lib/product-service";
+import { isValidImageUrl } from "@/lib/utils";
 
 interface HeroSliderProps {
   slides?: BannerSlide[];

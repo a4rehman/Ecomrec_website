@@ -15,6 +15,8 @@ import { useSelector } from "react-redux";
 import { RootState } from "@/store/store";
 import type { Product } from "@/data/products";
 
+import { formatPrice, normalizeCategory } from "@/lib/utils";
+
 const trustBadges = [
   [Truck, "Free Shipping in Pakistan"],
   [Banknote, "Cash on Delivery Available"],
@@ -37,17 +39,17 @@ export default function HomeBelowFold({ initialProducts }: { initialProducts: Pr
   // Six cards fit the desktop six-column strip, keeping both collections on
   // a single polished row instead of leaving a partial second line below.
   const bestSellers = (getProductsByBadge(products, "Best Seller").length ? getProductsByBadge(products, "Best Seller") : products).slice(0, 6);
-  const celebrityEdit = (getProductsByBadge(products, "Celebrity").length ? getProductsByBadge(products, "Celebrity") : products.filter((p) => p.category === "Festive Chiffon")).slice(0, 6);
+  const celebrityEdit = (getProductsByBadge(products, "Celebrity").length ? getProductsByBadge(products, "Celebrity") : products.filter((p) => normalizeCategory(p.category) === "festive chiffon")).slice(0, 6);
   const premiumNewArrivals = (getProductsByBadge(products, "New").length ? getProductsByBadge(products, "New") : products).slice(0, 4);
   const collectionCategories = [...new Set(products.map((product) => product.category))].slice(0, 4);
 
-  const luxuryLawnProduct = products.find((p) => p.category === "Luxury Lawn" && p.images?.length > 0) || products[0];
+  const luxuryLawnProduct = products.find((p) => normalizeCategory(p.category) === "luxury lawn" && p.images?.length > 0) || products[0];
   const luxuryLawnImage = luxuryLawnProduct?.images?.find((img) => img && !img.startsWith("data:")) || luxuryLawnProduct?.images?.[0] || "/home_page_images/banner_luxury_lawn.webp";
 
-  const festiveProduct = products.find((p) => (p.category === "Festive Chiffon" || p.category === "Bridal & Couture") && p.images?.length > 0) || products[1] || products[0];
+  const festiveProduct = products.find((p) => (normalizeCategory(p.category) === "festive chiffon" || normalizeCategory(p.category) === "bridal & couture") && p.images?.length > 0) || products[1] || products[0];
   const festiveImage = festiveProduct?.images?.find((img) => img && !img.startsWith("data:")) || festiveProduct?.images?.[0] || "/home_page_images/hero_banner_4_royal_black.jpg";
 
-  const gardenProduct = products.find((p) => p.category === "Printed Lawn" && p.images?.length > 0) || products[2] || products[0];
+  const gardenProduct = products.find((p) => normalizeCategory(p.category) === "printed lawn" && p.images?.length > 0) || products[2] || products[0];
   const gardenImage = gardenProduct?.images?.find((img) => img && !img.startsWith("data:")) || gardenProduct?.images?.[0] || "/home_page_images/banner_summer_edit.webp";
 
   return (

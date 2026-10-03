@@ -17,7 +17,7 @@ import {
   Settings, LogOut, ArrowLeft, ImagePlus, CheckCircle, Search, Eye, Shield, Key, Lock, Server, Users, Wallet, Package, TrendingUp, FileUp, SlidersHorizontal,
   Loader2, Star, X, UploadCloud, AlertCircle
 } from "lucide-react";
-import { isValidImageUrl } from "@/lib/product-service";
+import { isValidImageUrl } from "@/lib/utils";
 // Cloudinary unsigned upload — browser uploads directly to Cloudinary CDN
 // Requires NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME and NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET
 async function uploadToCloudinary(file: File): Promise<string> {

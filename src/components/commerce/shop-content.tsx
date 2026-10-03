@@ -4,9 +4,8 @@ import { useMemo, useState, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { Search, SlidersHorizontal } from "lucide-react";
 import { ProductCard } from "@/components/commerce/product-card";
-import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { formatPrice } from "@/lib/utils";
+import { formatPrice, normalizeCategory } from "@/lib/utils";
 import { useDispatch, useSelector } from "react-redux";
 import { RootState, setPriceTier } from "@/store/store";
 import type { Product } from "@/data/products";
@@ -14,19 +13,24 @@ import { getCategorySeoContent } from "@/data/seo-content";
 import { search as trackSearch } from "@/lib/metaPixel";
 import { CollectionSwitcher } from "@/components/layout/collection-switcher";
 
-function ShopContentInner({ initialProducts }: { initialProducts: Product[] }) {
+interface ShopContentProps {
+  initialProducts: Product[];
+  initialCategory?: string;
+}
+
+function ShopContentInner({ initialProducts, initialCategory }: ShopContentProps) {
   const dispatch = useDispatch();
   const searchParams = useSearchParams();
-  const catParam = searchParams.get("category");
+  const rawCatParam = searchParams.get("category");
+  const catParam = rawCatParam ? decodeURIComponent(rawCatParam).trim() : (initialCategory || "All");
 
   const { products: syncedProducts, priceTier } = useSelector((state: RootState) => state.commerce);
-  // Render server-provided products immediately. The browser sync only updates
-  // the catalog afterwards; it must never leave the page visually empty.
-  const products = syncedProducts.length ? syncedProducts : initialProducts;
+  // Server-provided products remain authoritative when available (Requirement 9)
+  const products = initialProducts && initialProducts.length > 0 ? initialProducts : syncedProducts;
 
   const [query, setQuery] = useState("");
   const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [category, setCategory] = useState("All");
+  const [category, setCategory] = useState<string>(catParam || "All");
   const [brand, setBrand] = useState("All");
   const [max, setMax] = useState(100000);
   const [sort, setSort] = useState("featured");
@@ -41,10 +45,12 @@ function ShopContentInner({ initialProducts }: { initialProducts: Product[] }) {
   const maxLimit = priceTier === "simple" ? 5000 : 100000;
 
   useEffect(() => {
-    if (catParam) {
-      setCategory(catParam);
+    if (rawCatParam) {
+      setCategory(decodeURIComponent(rawCatParam).trim());
+    } else if (initialCategory) {
+      setCategory(initialCategory);
     }
-  }, [catParam]);
+  }, [rawCatParam, initialCategory]);
 
   // Adjust price state if it goes out of active range limits
   useEffect(() => {
@@ -64,34 +70,85 @@ function ShopContentInner({ initialProducts }: { initialProducts: Product[] }) {
   }, [query]);
 
   const filtered = useMemo(() => {
+    const normCategory = normalizeCategory(category);
+    const normBrand = normalizeCategory(brand);
+
     const list = products.filter((p) => {
       // 1. Price tier filter
       if (priceTier === "premium" && p.price < 5000) return false;
       if (priceTier === "simple" && p.price >= 5000) return false;
 
-      // 2. Search & filter controls
-      return (
-        (category === "All" ||
-         (category === "Trending" && (p.rating >= 4.8 || p.badge === "Bestseller")) ||
-         p.category === category) &&
-        (brand === "All" || brand === "Sawera Collection" || p.brand === brand) &&
-        p.price <= max &&
-        p.name.toLowerCase().includes(query.toLowerCase())
-      );
+      // 2. Category filter using normalizeCategory (Requirement 2)
+      const matchesCategory =
+        normCategory === "all" ||
+        (normCategory === "trending" && (p.rating >= 4.8 || p.badge === "Bestseller")) ||
+        normalizeCategory(p.category) === normCategory;
+
+      if (!matchesCategory) return false;
+
+      // 3. Brand filter
+      const matchesBrand =
+        normBrand === "all" ||
+        normBrand === "sawera collection" ||
+        normalizeCategory(p.brand) === normBrand;
+
+      if (!matchesBrand) return false;
+
+      // 4. Price bounds
+      if (p.price > max) return false;
+
+      // 5. Search query matching
+      if (query.trim()) {
+        const q = query.trim().toLowerCase();
+        const matchesQuery =
+          p.name.toLowerCase().includes(q) ||
+          (p.fabric && p.fabric.toLowerCase().includes(q)) ||
+          (p.description && p.description.toLowerCase().includes(q));
+        if (!matchesQuery) return false;
+      }
+
+      return true;
     });
-    return [...list].sort((a, b) => sort === "price-asc" ? a.price - b.price : sort === "price-desc" ? b.price - a.price : b.rating - a.rating);
+
+    return [...list].sort((a, b) =>
+      sort === "price-asc"
+        ? a.price - b.price
+        : sort === "price-desc"
+        ? b.price - a.price
+        : b.rating - a.rating
+    );
   }, [products, query, category, brand, max, sort, priceTier]);
 
-  // Filter available categories and brands for dropdown dynamically
+  // Filter available categories dynamically with normalized deduplication
   const availableCategories = useMemo(() => {
-    const list = products.filter(p => priceTier === "premium" ? p.price >= 5000 : priceTier === "simple" ? p.price < 5000 : true);
-    const cats = [...new Set(list.map(p => p.category))];
-    return ["Trending", ...cats];
+    const list = products.filter((p) =>
+      priceTier === "premium" ? p.price >= 5000 : priceTier === "simple" ? p.price < 5000 : true
+    );
+    const categoryMap = new Map<string, string>();
+    list.forEach((p) => {
+      const cat = p.category?.trim();
+      if (cat) {
+        const norm = normalizeCategory(cat);
+        if (!categoryMap.has(norm)) {
+          categoryMap.set(norm, cat);
+        }
+      }
+    });
+    return ["Trending", ...Array.from(categoryMap.values())];
   }, [products, priceTier]);
 
   const availableBrands = useMemo(() => {
     return ["Sawera Collection"];
   }, []);
+
+  // Dropdown selected value synchronization (Requirement 4)
+  const selectedCategoryValue = useMemo(() => {
+    const norm = normalizeCategory(category);
+    if (!category || norm === "all") return "All";
+    if (norm === "trending") return "Trending";
+    const found = availableCategories.find((c) => normalizeCategory(c) === norm);
+    return found || category;
+  }, [category, availableCategories]);
 
   const handleResetFilters = () => {
     dispatch(setPriceTier("all"));
@@ -154,15 +211,90 @@ function ShopContentInner({ initialProducts }: { initialProducts: Product[] }) {
       <div className="grid gap-8 lg:grid-cols-[280px_1fr]">
         <aside className="glass h-fit p-5">
           <h2 className="mb-5 flex items-center gap-2 tracked-luxury text-xs"><SlidersHorizontal size={16} /> Filters</h2>
-          <label className="mb-4 block text-sm">Category<select className="mt-2 h-11 w-full border border-line bg-background px-3" value={category} onChange={(e) => setCategory(e.target.value)}><option>All</option>{availableCategories.map((c) => <option key={c}>{c}</option>)}</select></label>
-          <label className="mb-4 block text-sm">Brand<select className="mt-2 h-11 w-full border border-line bg-background px-3" value={brand} onChange={(e) => setBrand(e.target.value)}><option>All</option>{availableBrands.map((b) => <option key={b}>{b}</option>)}</select></label>
-          <label className="mb-4 block text-sm">Max price: {formatPrice(max)}<input type="range" min={minLimit} max={maxLimit} step={priceTier === "simple" ? 200 : 1000} value={max} onChange={(e) => setMax(Number(e.target.value))} className="mt-3 w-full accent-[var(--accent)]" /></label>
-          <Button variant="outline" className="w-full" onClick={handleResetFilters}>Reset</Button>
+          <label className="mb-4 block text-sm">
+            Category
+            <select
+              className="mt-2 h-11 w-full border border-line bg-background px-3"
+              value={selectedCategoryValue}
+              onChange={(e) => setCategory(e.target.value)}
+            >
+              <option value="All">All</option>
+              {availableCategories.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+              {selectedCategoryValue !== "All" &&
+                !availableCategories.some((c) => normalizeCategory(c) === normalizeCategory(selectedCategoryValue)) && (
+                  <option value={selectedCategoryValue}>{selectedCategoryValue}</option>
+                )}
+            </select>
+          </label>
+          <label className="mb-4 block text-sm">
+            Brand
+            <select
+              className="mt-2 h-11 w-full border border-line bg-background px-3"
+              value={brand}
+              onChange={(e) => setBrand(e.target.value)}
+            >
+              <option value="All">All</option>
+              {availableBrands.map((b) => (
+                <option key={b} value={b}>
+                  {b}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="mb-4 block text-sm">
+            Max price: {formatPrice(max)}
+            <input
+              type="range"
+              min={minLimit}
+              max={maxLimit}
+              step={priceTier === "simple" ? 200 : 1000}
+              value={max}
+              onChange={(e) => setMax(Number(e.target.value))}
+              className="mt-3 w-full accent-[var(--accent)]"
+            />
+          </label>
+          <Button variant="outline" className="w-full" onClick={handleResetFilters}>
+            Reset
+          </Button>
         </aside>
         <div>
-          <div className="mb-6 flex items-center justify-between border-b border-line pb-4"><p className="text-sm text-muted">{filtered.length} products</p><select className="h-11 border border-line bg-background px-3" value={sort} onChange={(e) => setSort(e.target.value)}><option value="featured">Featured</option><option value="price-asc">Price low to high</option><option value="price-desc">Price high to low</option></select></div>
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">{filtered.map((p) => <ProductCard key={p.id} product={p} />)}</div>{filtered.length === 0 && <div className="premium-surface mt-6 p-8 text-center"><h2 className="font-serif text-3xl">No pieces found</h2><p className="mt-2 text-muted">Try clearing a filter or searching for another style.</p><Button variant="outline" className="mt-5" onClick={handleResetFilters}>Clear filters</Button></div>}
-          <div className="mt-12 flex justify-center gap-2">{[1, 2, 3].map((n) => <button className="h-11 w-11 border border-line hover:bg-foreground hover:text-background" key={n}>{n}</button>)}</div>
+          <div className="mb-6 flex items-center justify-between border-b border-line pb-4">
+            <p className="text-sm text-muted">{filtered.length} products</p>
+            <select
+              className="h-11 border border-line bg-background px-3"
+              value={sort}
+              onChange={(e) => setSort(e.target.value)}
+            >
+              <option value="featured">Featured</option>
+              <option value="price-asc">Price low to high</option>
+              <option value="price-desc">Price high to low</option>
+            </select>
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
+            {filtered.map((p) => (
+              <ProductCard key={p.id} product={p} />
+            ))}
+          </div>
+          {filtered.length === 0 && (
+            <div className="premium-surface mt-6 p-8 text-center border border-line rounded-lg">
+              <h2 className="font-serif text-3xl">No pieces found</h2>
+              <p className="mt-2 text-muted">Try clearing a filter or searching for another style.</p>
+              <Button variant="outline" className="mt-5" onClick={handleResetFilters}>
+                Clear filters
+              </Button>
+            </div>
+          )}
+          <div className="mt-12 flex justify-center gap-2">
+            {[1, 2, 3].map((n) => (
+              <button className="h-11 w-11 border border-line hover:bg-foreground hover:text-background" key={n}>
+                {n}
+              </button>
+            ))}
+          </div>
 
           {(() => {
             const seoContent = getCategorySeoContent(category);
@@ -171,7 +303,9 @@ function ShopContentInner({ initialProducts }: { initialProducts: Product[] }) {
               <div className="mt-16 border-t border-line pt-10">
                 <h2 className="font-serif text-3xl mb-4">{seoContent.heading}</h2>
                 {seoContent.paragraphs.map((para, idx) => (
-                  <p key={idx} className="mb-4 leading-7 text-muted max-w-3xl">{para}</p>
+                  <p key={idx} className="mb-4 leading-7 text-muted max-w-3xl">
+                    {para}
+                  </p>
                 ))}
               </div>
             );
@@ -182,10 +316,11 @@ function ShopContentInner({ initialProducts }: { initialProducts: Product[] }) {
   );
 }
 
-export function ShopContent({ initialProducts }: { initialProducts: Product[] }) {
+export function ShopContent({ initialProducts, initialCategory }: ShopContentProps) {
   return (
     <Suspense fallback={<div className="container-lux py-24 text-center">Loading collections...</div>}>
-      <ShopContentInner initialProducts={initialProducts} />
+      <ShopContentInner initialProducts={initialProducts} initialCategory={initialCategory} />
     </Suspense>
   );
 }
+
