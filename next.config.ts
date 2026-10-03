@@ -1,6 +1,14 @@
 import type { NextConfig } from "next";
+import path from "path";
+import { fileURLToPath } from "url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const nextConfig: NextConfig = {
+  // Explicitly set the tracing root to the project directory.
+  // Prevents intermittent ENOENT errors during "Collecting build traces" on
+  // Windows where Next.js 15 can fail to resolve .nft.json files it just wrote.
+  outputFileTracingRoot: __dirname,
   serverExternalPackages: ["@prisma/adapter-mariadb", "mariadb"],
   eslint: {
     ignoreDuringBuilds: true
