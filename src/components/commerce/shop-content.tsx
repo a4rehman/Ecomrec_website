@@ -119,6 +119,20 @@ function ShopContentInner({ initialProducts, initialCategory }: ShopContentProps
     );
   }, [products, query, category, brand, max, sort, priceTier]);
 
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 12;
+
+  // Reset pagination on filter or query change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [category, brand, max, sort, query, priceTier]);
+
+  const totalPages = Math.ceil(filtered.length / pageSize);
+  const paginatedProducts = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filtered.slice(start, start + pageSize);
+  }, [filtered, currentPage, pageSize]);
+
   // Filter available categories dynamically with normalized deduplication
   const availableCategories = useMemo(() => {
     const list = products.filter((p) =>
@@ -275,7 +289,7 @@ function ShopContentInner({ initialProducts, initialCategory }: ShopContentProps
             </select>
           </div>
           <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
-            {filtered.map((p) => (
+            {paginatedProducts.map((p) => (
               <ProductCard key={p.id} product={p} />
             ))}
           </div>
@@ -288,13 +302,38 @@ function ShopContentInner({ initialProducts, initialCategory }: ShopContentProps
               </Button>
             </div>
           )}
-          <div className="mt-12 flex justify-center gap-2">
-            {[1, 2, 3].map((n) => (
-              <button className="h-11 w-11 border border-line hover:bg-foreground hover:text-background" key={n}>
-                {n}
+
+          {totalPages > 1 && (
+            <div className="mt-12 flex flex-wrap justify-center items-center gap-2">
+              <button
+                disabled={currentPage === 1}
+                onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
+                className="h-11 px-4 border border-line text-xs font-medium uppercase tracking-wider disabled:opacity-40 disabled:cursor-not-allowed hover:bg-foreground hover:text-background transition-colors"
+              >
+                Prev
               </button>
-            ))}
-          </div>
+              {Array.from({ length: totalPages }, (_, i) => i + 1).map((n) => (
+                <button
+                  key={n}
+                  onClick={() => setCurrentPage(n)}
+                  className={`h-11 w-11 border text-xs font-medium transition-colors ${
+                    currentPage === n
+                      ? "bg-foreground text-background border-foreground"
+                      : "border-line text-foreground hover:bg-foreground/10"
+                  }`}
+                >
+                  {n}
+                </button>
+              ))}
+              <button
+                disabled={currentPage === totalPages}
+                onClick={() => setCurrentPage((prev) => Math.min(prev + 1, totalPages))}
+                className="h-11 px-4 border border-line text-xs font-medium uppercase tracking-wider disabled:opacity-40 disabled:cursor-not-allowed hover:bg-foreground hover:text-background transition-colors"
+              >
+                Next
+              </button>
+            </div>
+          )}
 
           {(() => {
             const seoContent = getCategorySeoContent(category);

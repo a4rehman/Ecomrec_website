@@ -1,6 +1,7 @@
 import nodemailer from "nodemailer";
 import {
-  buildOrderLifecycleTemplate,
+  buildOrderConfirmationTemplate,
+  buildAdminOrderNotificationTemplate,
   buildSessionSummaryTemplate,
   buildImportantEventAlertTemplate,
   buildContactNotificationTemplate,
@@ -13,9 +14,12 @@ const SMTP_PORT = parseInt(process.env.SMTP_PORT || "465", 10);
 const SMTP_USER = process.env.SMTP_USER || "order@saweracollection.com";
 const SMTP_PASS = process.env.SMTP_PASSWORD || process.env.SMTP_PASS || "";
 
+// Separate email identities for orders vs. support
 export const ORDERS_EMAIL = process.env.ORDERS_EMAIL || "order@saweracollection.com";
 export const SUPPORT_EMAIL = process.env.SUPPORT_EMAIL || "support@saweracollection.com";
 export const ANALYTICS_ALERT_EMAIL = process.env.ANALYTICS_ALERT_EMAIL || "raowaqar127@gmail.com";
+export const ADMIN_EMAIL = process.env.ADMIN_EMAIL || ANALYTICS_ALERT_EMAIL;
+
 const FROM_NAME = "Sawera Collection";
 
 /**
@@ -45,19 +49,120 @@ function isValidEmail(email?: string | null): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && !email.includes("example.com");
 }
 
-/**
- * 1. Send Order Lifecycle Email (Confirmation, Status Updates)
- * Sent FROM order@saweracollection.com to Customer + Owner BCC
- */
 import { OrderActionType } from "@/types/email";
 
+/**
+ * 1. Send Order Confirmation email TO the customer
+ *    FROM: order@saweracollection.com
+ */
+export async function sendOrderConfirmationToCustomer(params: {
+  orderId: string;
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string;
+  shippingAddress: string;
+  city?: string;
+  zip?: string;
+  paymentMethod?: string;
+  items: OrderItemSummary[];
+  subtotal: number;
+  discountAmount?: number;
+  couponCode?: string;
+  totalAmount: number;
+  dateTime: string;
+  status: OrderActionType;
+}): Promise<{ ok: boolean; message: string }> {
+  const transporter = getTransporter();
+  if (!transporter) {
+    console.warn("[email] SMTP credentials not configured. Customer confirmation email skipped.");
+    return { ok: false, message: "SMTP credentials not configured" };
+  }
+  if (!isValidEmail(params.customerEmail)) {
+    console.warn("[email] Invalid customer email — skipping confirmation.");
+    return { ok: false, message: "Invalid customer email address." };
+  }
+
+  try {
+    const { subject, html } = buildOrderConfirmationTemplate(params);
+
+    await transporter.sendMail({
+      from: `"${FROM_NAME}" <${ORDERS_EMAIL}>`,
+      to: params.customerEmail,
+      replyTo: ORDERS_EMAIL,
+      subject,
+      html,
+    });
+
+    console.info(`[email] Customer confirmation sent to ${params.customerEmail} for #${params.orderId}`);
+    return { ok: true, message: "Order confirmation sent to customer." };
+  } catch (err: any) {
+    console.error("[email] Failed to send customer confirmation:", err?.message || err);
+    return { ok: false, message: "Failed to send customer confirmation email." };
+  }
+}
+
+/**
+ * 2. Send Admin/Owner Order Notification email TO raowaqar127@gmail.com
+ *    FROM: order@saweracollection.com
+ */
+export async function sendAdminOrderNotification(params: {
+  orderId: string;
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string;
+  shippingAddress: string;
+  city?: string;
+  zip?: string;
+  paymentMethod?: string;
+  items: OrderItemSummary[];
+  subtotal: number;
+  discountAmount?: number;
+  couponCode?: string;
+  totalAmount: number;
+  dateTime: string;
+  status: OrderActionType;
+}): Promise<{ ok: boolean; message: string }> {
+  const transporter = getTransporter();
+  if (!transporter) {
+    console.warn("[email] SMTP credentials not configured. Admin notification email skipped.");
+    return { ok: false, message: "SMTP credentials not configured" };
+  }
+
+  try {
+    const { subject, html } = buildAdminOrderNotificationTemplate(params);
+
+    await transporter.sendMail({
+      from: `"${FROM_NAME} Orders" <${ORDERS_EMAIL}>`,
+      to: ADMIN_EMAIL,
+      replyTo: ORDERS_EMAIL,
+      subject,
+      html,
+    });
+
+    console.info(`[email] Admin order notification sent for #${params.orderId}`);
+    return { ok: true, message: "Admin order notification sent." };
+  } catch (err: any) {
+    console.error("[email] Failed to send admin order notification:", err?.message || err);
+    return { ok: false, message: "Failed to send admin order notification." };
+  }
+}
+
+/**
+ * 3. Legacy unified order email — kept for backward compatibility with /api/notify/order
+ *    Now sends BOTH customer confirmation AND admin notification separately.
+ *    FROM: order@saweracollection.com
+ */
 export async function sendOrderEmail(params: {
   orderId: string;
   customerName: string;
   customerPhone: string;
   customerEmail?: string;
   shippingAddress: string;
+  paymentMethod?: string;
   items: OrderItemSummary[];
+  subtotal?: number;
+  discountAmount?: number;
+  couponCode?: string;
   totalAmount: number;
   dateTime: string;
   status: OrderActionType;
@@ -68,33 +173,38 @@ export async function sendOrderEmail(params: {
     return { ok: false, message: "SMTP credentials not configured" };
   }
 
-  try {
-    const { subject, html } = buildOrderLifecycleTemplate(params);
+  const emailParams = {
+    ...params,
+    customerEmail: params.customerEmail || "",
+    subtotal: params.subtotal ?? params.totalAmount,
+    discountAmount: params.discountAmount ?? 0,
+  };
 
-    const recipients: string[] = [ANALYTICS_ALERT_EMAIL];
-    if (params.customerEmail && isValidEmail(params.customerEmail)) {
-      recipients.push(params.customerEmail);
-    }
-
-    await transporter.sendMail({
-      from: `"${FROM_NAME}" <${ORDERS_EMAIL}>`,
-      to: recipients.join(", "),
-      replyTo: ORDERS_EMAIL,
-      subject,
-      html,
+  // Send customer confirmation
+  let customerResult = { ok: false, message: "No valid customer email" };
+  if (params.customerEmail && isValidEmail(params.customerEmail)) {
+    customerResult = await sendOrderConfirmationToCustomer({
+      ...emailParams,
+      customerEmail: params.customerEmail,
     });
-
-    console.info(`[email] Order notification sent successfully for #${params.orderId}`);
-    return { ok: true, message: "Order email sent successfully." };
-  } catch (err: any) {
-    console.error("[email] Failed to send order email:", err?.message || err);
-    return { ok: false, message: "Failed to send order email." };
   }
+
+  // Send admin notification (always, regardless of customer email validity)
+  const adminResult = await sendAdminOrderNotification({
+    ...emailParams,
+    customerEmail: params.customerEmail || "Not provided",
+  });
+
+  const bothOk = (customerResult.ok || !isValidEmail(params.customerEmail)) && adminResult.ok;
+  return {
+    ok: bothOk,
+    message: bothOk ? "Order notification emails sent." : "One or more order emails encountered an issue.",
+  };
 }
 
 /**
- * 2. Send Visitor Session Summary Email
- * Sent TO raowaqar127@gmail.com
+ * 4. Send Visitor Session Summary Email
+ *    Sent TO raowaqar127@gmail.com
  */
 export async function sendSessionSummaryEmail(
   data: SessionSummaryData
@@ -124,8 +234,8 @@ export async function sendSessionSummaryEmail(
 }
 
 /**
- * 3. Send Important Event Real-Time Alert Email
- * Sent TO raowaqar127@gmail.com for critical milestones (Purchase, Checkout start, High-value Cart)
+ * 5. Send Important Event Real-Time Alert Email
+ *    Sent TO raowaqar127@gmail.com
  */
 export async function sendImportantEventAlert(params: {
   eventTitle: string;
@@ -157,8 +267,10 @@ export async function sendImportantEventAlert(params: {
 }
 
 /**
- * 4. Send Customer Support Inquiry Email
- * Sent FROM/TO support@saweracollection.com + copy to raowaqar127@gmail.com
+ * 6. Send Customer Support Inquiry Email
+ *    FROM: support@saweracollection.com
+ *    TO:   support@saweracollection.com + raowaqar127@gmail.com
+ *    Reply-To: customer's email
  */
 export async function sendSupportEmail(data: {
   name: string;
@@ -175,16 +287,19 @@ export async function sendSupportEmail(data: {
   try {
     const { subject, html } = buildContactNotificationTemplate(data);
 
+    // Use a separate transporter for support@ sender if SMTP_USER is order@
+    // In Hostinger the same SMTP credential can send from either address on the same domain,
+    // but we keep the FROM address correct for branding/compliance.
     await transporter.sendMail({
       from: `"${FROM_NAME} Support" <${SUPPORT_EMAIL}>`,
       to: `${SUPPORT_EMAIL}, ${ANALYTICS_ALERT_EMAIL}`,
-      replyTo: data.email,
+      replyTo: isValidEmail(data.email) ? data.email : SUPPORT_EMAIL,
       subject,
       html,
     });
 
     console.info(`[email] Support inquiry email sent from ${data.name}`);
-    return { ok: true, message: "Support inquiry sent successfully." };
+    return { ok: true, message: "Your message has been sent. We'll get back to you shortly." };
   } catch (err: any) {
     console.error("[email] Failed to send support email:", err?.message || err);
     return { ok: false, message: "Failed to send support email." };

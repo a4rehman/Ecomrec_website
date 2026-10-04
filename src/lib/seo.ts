@@ -16,11 +16,9 @@ export const organizationSchema = {
   telephone: "+92 306 6378857",
   foundingLocation: "Lahore, Pakistan",
   sameAs: [
-    "https://www.instagram.com/saweracollection",
-    "https://www.facebook.com/saweracollection",
-    "https://www.tiktok.com/@saweracollection",
-    "https://www.pinterest.com/saweracollection",
-    "https://www.youtube.com/@saweracollection"
+    "https://www.instagram.com/saweraa_collection/",
+    "https://www.facebook.com/people/Sawera-Collection/61590957704524/",
+    "https://wa.me/923066378857"
   ],
   contactPoint: {
     "@type": "ContactPoint",
@@ -180,9 +178,9 @@ export const localBusinessSchema = {
   openingHours: "Mo-Sa 10:00-20:00",
   areaServed: "Pakistan",
   sameAs: [
-    "https://www.instagram.com/saweracollection",
-    "https://www.facebook.com/saweracollection",
-    "https://www.tiktok.com/@saweracollection"
+    "https://www.instagram.com/saweraa_collection/",
+    "https://www.facebook.com/people/Sawera-Collection/61590957704524/",
+    "https://wa.me/923066378857"
   ]
 };
 

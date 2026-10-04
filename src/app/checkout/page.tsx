@@ -130,10 +130,7 @@ export default function CheckoutPage() {
       return;
     }
 
-    if (payMethod === "card" && (!cardNum || !cardExp || !cardCvc)) {
-      setError("Please fill in all credit card details.");
-      return;
-    }
+
 
     setIsSubmitting(true);
 
@@ -275,7 +272,7 @@ export default function CheckoutPage() {
           <p>• <b>Email:</b> {email}</p>
           <p>• <b>Delivery Address:</b> {address}, {city}, {zip}</p>
           <p>• <b>Phone Number:</b> {phone}</p>
-          <p>• <b>Payment Method:</b> {payMethod === "cod" ? "Cash on Delivery" : "Prepaid Credit Card"}</p>
+          <p>• <b>Payment Method:</b> {payMethod === "cod" ? "Cash on Delivery (COD)" : "Direct Bank Transfer / Mobile Wallet"}</p>
           <p>• <b>Grand Total:</b> {formatPrice(subtotal)} (Free Shipping)</p>
           
           {payMethod === "cod" && (
@@ -348,32 +345,31 @@ export default function CheckoutPage() {
               />
               <div>
                 <span className="font-medium">Cash on Delivery (COD)</span>
-                <span className="block text-xs text-muted">Pay in cash when package is delivered to your doorstep. Free delivery!</span>
+                <span className="block text-xs text-muted">Pay in cash when package is delivered to your doorstep. Nationwide delivery!</span>
               </div>
             </label>
             <label className="flex items-center gap-2.5 cursor-pointer py-1 border-t border-line/40 pt-3">
               <input
                 type="radio"
                 name="pay"
-                checked={payMethod === "card"}
-                onChange={() => setPayMethod("card")}
+                checked={payMethod === "bank"}
+                onChange={() => setPayMethod("bank")}
                 className="accent-[var(--accent)]"
               />
               <div>
-                <span className="font-medium">Credit / Debit Card</span>
-                <span className="block text-xs text-muted">Pay securely online using Visa, Mastercard, or UnionPay.</span>
+                <span className="font-medium">Direct Bank Transfer / Mobile Wallet (JazzCash / EasyPaisa)</span>
+                <span className="block text-xs text-muted">Transfer directly to our store bank account or JazzCash/EasyPaisa number.</span>
               </div>
             </label>
           </div>
 
-          {payMethod === "card" && (
-            <div className="mt-4 p-4 border border-line rounded bg-background/50 grid gap-4">
-              <h3 className="tracked-luxury text-xs text-accent">Card Details</h3>
-              <Input placeholder="Card number" value={cardNum} onChange={(e) => setCardNum(e.target.value)} />
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Input placeholder="MM/YY" value={cardExp} onChange={(e) => setCardExp(e.target.value)} />
-                <Input placeholder="CVC" value={cardCvc} type="password" maxLength={4} onChange={(e) => setCardCvc(e.target.value)} />
-              </div>
+          {payMethod === "bank" && (
+            <div className="mt-4 p-4 border border-line rounded bg-background/50 grid gap-2 text-xs leading-relaxed">
+              <h3 className="tracked-luxury text-accent text-xs font-semibold mb-1">Bank &amp; Wallet Details</h3>
+              <p>• <b>Bank Name:</b> Meezan Bank / HBL</p>
+              <p>• <b>Account Title:</b> Sawera Collection</p>
+              <p>• <b>Helpline / WhatsApp Proof:</b> +92 306 6378857</p>
+              <p className="text-muted mt-1">Please share your payment screenshot on WhatsApp with your Order ID after placing the order.</p>
             </div>
           )}
 
