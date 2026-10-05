@@ -44,6 +44,26 @@ function getTransporter() {
   });
 }
 
+function getSupportTransporter() {
+  const supportPass = process.env.SMTP_PASSWORD;
+  if (!supportPass) {
+    return null;
+  }
+
+  return nodemailer.createTransport({
+    host: SMTP_HOST,
+    port: SMTP_PORT,
+    secure: SMTP_PORT === 465,
+    auth: {
+      user: SUPPORT_EMAIL,
+      pass: supportPass,
+    },
+    tls: {
+      rejectUnauthorized: false,
+    },
+  });
+}
+
 function isValidEmail(email?: string | null): boolean {
   if (!email) return false;
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && !email.includes("example.com");
@@ -279,7 +299,7 @@ export async function sendSupportEmail(data: {
   message: string;
   dateTime: string;
 }): Promise<{ ok: boolean; message: string }> {
-  const transporter = getTransporter();
+  const transporter = getSupportTransporter();
   if (!transporter) {
     return { ok: false, message: "SMTP not configured" };
   }
@@ -287,11 +307,8 @@ export async function sendSupportEmail(data: {
   try {
     const { subject, html } = buildContactNotificationTemplate(data);
 
-    // Use a separate transporter for support@ sender if SMTP_USER is order@
-    // In Hostinger the same SMTP credential can send from either address on the same domain,
-    // but we keep the FROM address correct for branding/compliance.
     await transporter.sendMail({
-      from: `"${FROM_NAME} Support" <${ORDERS_EMAIL}>`,
+      from: `"${FROM_NAME} Support" <${SUPPORT_EMAIL}>`,
       to: `${SUPPORT_EMAIL}, ${ANALYTICS_ALERT_EMAIL}`,
       replyTo: isValidEmail(data.email) ? data.email : SUPPORT_EMAIL,
       subject,
