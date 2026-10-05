@@ -12,7 +12,7 @@ import {
 const SMTP_HOST = process.env.SMTP_HOST || "smtp.hostinger.com";
 const SMTP_PORT = parseInt(process.env.SMTP_PORT || "465", 10);
 const SMTP_USER = process.env.SMTP_USER || "order@saweracollection.com";
-const SMTP_PASS = process.env.SMTP_PASSWORD || process.env.SMTP_PASS || "";
+const SMTP_PASS = process.env.SMTP_PASS || process.env.SMTP_PASSWORD || "";
 
 // Separate email identities for orders vs. support
 export const ORDERS_EMAIL = process.env.ORDERS_EMAIL || "order@saweracollection.com";
@@ -291,7 +291,7 @@ export async function sendSupportEmail(data: {
     // In Hostinger the same SMTP credential can send from either address on the same domain,
     // but we keep the FROM address correct for branding/compliance.
     await transporter.sendMail({
-      from: `"${FROM_NAME} Support" <${SUPPORT_EMAIL}>`,
+      from: `"${FROM_NAME} Support" <${ORDERS_EMAIL}>`,
       to: `${SUPPORT_EMAIL}, ${ANALYTICS_ALERT_EMAIL}`,
       replyTo: isValidEmail(data.email) ? data.email : SUPPORT_EMAIL,
       subject,
