@@ -32,11 +32,11 @@ function WhatsAppIcon({ className = "h-4 w-4" }: { className?: string }) {
 
 export function Footer() {
   return (
-    <footer className="mt-20 sm:mt-24 border-t border-line bg-panel/70 py-12 sm:py-16 backdrop-blur-md">
-      <div className="container-lux grid gap-10 sm:gap-12 md:grid-cols-2 lg:grid-cols-[1.2fr_0.7fr_1fr_1.1fr]">
+    <footer className="mt-16 sm:mt-24 border-t border-line bg-panel/70 py-10 sm:py-16 backdrop-blur-md">
+      <div className="container-lux grid gap-8 sm:gap-12 md:grid-cols-2 lg:grid-cols-[1.2fr_0.7fr_1fr_1.1fr]">
         {/* Brand & Socials */}
         <section className="space-y-4">
-          <BrandLogo className="items-start" imageClassName="w-44 sm:w-48" />
+          <BrandLogo className="items-start" imageClassName="w-40 sm:w-48" />
           <p className="max-w-sm text-xs sm:text-sm leading-relaxed sm:leading-7 text-muted">
             A luxury feminine fashion house for women, modest fashion buyers, and premium clothing connoisseurs across Pakistan.
           </p>
@@ -50,10 +50,10 @@ export function Footer() {
                 rel="noopener noreferrer"
                 onClick={() => trackSocialClick("instagram")}
                 aria-label="Sawera Collection on Instagram"
-                className="grid h-11 w-11 place-items-center rounded-full border border-line bg-background text-foreground transition-all duration-300 hover:scale-105 hover:bg-foreground hover:text-background hover:border-foreground focus-ring"
+                className="grid h-10 w-10 sm:h-11 sm:w-11 place-items-center rounded-full border border-line bg-background text-foreground transition-all duration-300 hover:scale-105 hover:bg-foreground hover:text-background hover:border-foreground focus-ring"
                 title="Instagram"
               >
-                <InstagramIcon className="h-5 w-5" />
+                <InstagramIcon className="h-4 w-4 sm:h-5 sm:w-5" />
               </a>
               <a
                 href="https://www.facebook.com/people/Sawera-Collection/61590957704524/"
@@ -61,10 +61,10 @@ export function Footer() {
                 rel="noopener noreferrer"
                 onClick={() => trackSocialClick("facebook")}
                 aria-label="Sawera Collection on Facebook"
-                className="grid h-11 w-11 place-items-center rounded-full border border-line bg-background text-foreground transition-all duration-300 hover:scale-105 hover:bg-foreground hover:text-background hover:border-foreground focus-ring"
+                className="grid h-10 w-10 sm:h-11 sm:w-11 place-items-center rounded-full border border-line bg-background text-foreground transition-all duration-300 hover:scale-105 hover:bg-foreground hover:text-background hover:border-foreground focus-ring"
                 title="Facebook"
               >
-                <FacebookIcon className="h-5 w-5" />
+                <FacebookIcon className="h-4 w-4 sm:h-5 sm:w-5" />
               </a>
               <a
                 href="https://wa.me/923066378857"
@@ -72,10 +72,10 @@ export function Footer() {
                 rel="noopener noreferrer"
                 onClick={() => trackSocialClick("whatsapp")}
                 aria-label="Chat with Sawera Collection on WhatsApp"
-                className="grid h-11 w-11 place-items-center rounded-full border border-line bg-background text-foreground transition-all duration-300 hover:scale-105 hover:bg-foreground hover:text-background hover:border-foreground focus-ring"
+                className="grid h-10 w-10 sm:h-11 sm:w-11 place-items-center rounded-full border border-line bg-background text-foreground transition-all duration-300 hover:scale-105 hover:bg-foreground hover:text-background hover:border-foreground focus-ring"
                 title="WhatsApp"
               >
-                <WhatsAppIcon className="h-5 w-5" />
+                <WhatsAppIcon className="h-4 w-4 sm:h-5 sm:w-5" />
               </a>
             </div>
           </div>
@@ -123,7 +123,7 @@ export function Footer() {
           <NewsletterForm />
           <div className="pt-2 text-xs sm:text-sm leading-relaxed text-muted space-y-1">
             <p>
-              <a href="mailto:support@saweracollection.com" className="hover:text-accent transition">
+              <a href="mailto:support@saweracollection.com" className="hover:text-accent transition break-all sm:break-normal">
                 support@saweracollection.com
               </a>
             </p>
@@ -137,9 +137,9 @@ export function Footer() {
         </section>
       </div>
 
-      <div className="container-lux mt-12 sm:mt-16 pt-6 border-t border-line/60 flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left text-[11px] text-muted">
-        <p className="tracked-luxury">© 2026 Sawera Collection. All rights reserved.</p>
-        <p className="text-muted">Handcrafted Luxury • Made for Her. Inspired by Grace.</p>
+      <div className="container-lux mt-10 sm:mt-16 pt-6 border-t border-line/60 flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left text-[11px] text-muted">
+        <p className="tracked-luxury max-w-full text-balance">© 2026 Sawera Collection. All rights reserved.</p>
+        <p className="text-muted max-w-full text-balance">Handcrafted Luxury • Made for Her. Inspired by Grace.</p>
       </div>
     </footer>
   );
