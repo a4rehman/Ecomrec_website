@@ -120,7 +120,7 @@ function ShopContentInner({ initialProducts, initialCategory }: ShopContentProps
   }, [products, query, category, brand, max, sort, priceTier]);
 
   const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 12;
+  const pageSize = 20;
 
   // Reset pagination on filter or query change
   useEffect(() => {

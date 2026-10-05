@@ -42,7 +42,7 @@ export const HERO_BANNER_SLIDES: BannerSlide[] = [
     tagline: "STITCH DIFFERENT.",
     title: "Pure Cotton. Every Metre.",
     description: "Fresh prints, pure breathable cotton & handcrafted resham embroidery — your next favourite outfit is one stitch away.",
-    ctaText: "DISCOVER UNSTITCHED",
+    ctaText: "DISCOVER PRINTED LAWN",
     href: "/shop?category=Printed%20Lawn",
     image: "/home_page_images/hero_banner_2_crimson.jpg",
     ratingText: "Pure Breathable Lawn & Resham Embroidery",

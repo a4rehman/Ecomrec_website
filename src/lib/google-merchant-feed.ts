@@ -75,7 +75,7 @@ export async function generateGoogleShoppingXml(): Promise<string> {
       const title = escapeXml(cleanText(product.name));
 
       const color = product.colors?.[0] ? escapeXml(product.colors[0]) : null;
-      const size = product.sizes?.length ? escapeXml(product.sizes.join("/")) : "Unstitched";
+      const size = product.sizes?.length ? escapeXml(product.sizes.join("/")) : "Free Size";
       const material = product.fabric ? escapeXml(cleanText(product.fabric)) : "Lawn";
 
       return `    <item>
@@ -165,7 +165,7 @@ export async function generateGoogleShoppingTsv(): Promise<string> {
     const description = cleanText(product.description || product.name);
     const title = cleanText(product.name);
     const color = product.colors?.[0] || "";
-    const size = product.sizes?.length ? product.sizes.join("/") : "Unstitched";
+    const size = product.sizes?.length ? product.sizes.join("/") : "Free Size";
     const material = product.fabric || "Lawn";
     const mpn = product.sku || "";
     const identifierExists = mpn ? "yes" : "no";
