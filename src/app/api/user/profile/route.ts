@@ -2,7 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { normalizeEmail } from "@/lib/auth-validation";
 
-const DEFAULT_ADMIN_EMAIL = "admin@saweracollection.com";
+// admin@saweracollection.com does NOT exist as a Hostinger mailbox and will
+// cause 550 bounce errors. The real admin is provisioned in the database.
+// The constant below is kept only for reference during migration — the runtime
+// path that depended on it has been removed.
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -30,25 +33,8 @@ export async function GET(request: NextRequest) {
       }
     });
 
-    // The initial admin can sign in with the local fallback before their first
-    // password update provisions the database account. Keep the security view
-    // usable in that first-run state instead of showing a misleading error.
-    if (!user && email === DEFAULT_ADMIN_EMAIL) {
-      return NextResponse.json({
-        ok: true,
-        user: {
-          id: "admin-pending-setup",
-          name: "Administrator",
-          email: DEFAULT_ADMIN_EMAIL,
-          phone: null,
-          address: null,
-          city: null,
-          zip: null,
-          createdAt: null,
-          needsPasswordSetup: true
-        }
-      });
-    }
+    // Legacy first-run check removed: admin@saweracollection.com does not exist
+    // as a Hostinger mailbox. Admin must be provisioned in the database directly.
 
     if (!user) {
       return NextResponse.json({ ok: false, message: "User not found" }, { status: 404 });

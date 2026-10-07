@@ -65,14 +65,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" | "forgot" | "re
         return;
       }
 
-      // 2. Initial Admin fallback login (if admin user has not changed password in DB yet)
-      if (email.toLowerCase() === "admin@saweracollection.com" && password === "admin") {
-        const adminUser = { id: "admin-demo", email: "admin@saweracollection.com", name: "Administrator", role: "admin" as const };
-        dispatch(loginUser(adminUser));
-        localStorage.setItem("jahanara_user", JSON.stringify(adminUser));
-        router.push("/admin");
-        return;
-      }
+      // No client-side credential fallbacks — all authentication goes through the database.
 
       setError(result.message || "Invalid email or password.");
       return;
