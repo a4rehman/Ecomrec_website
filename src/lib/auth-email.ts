@@ -1,27 +1,35 @@
 import nodemailer from "nodemailer";
 
-const SMTP_HOST = "smtp.hostinger.com";
-const SMTP_PORT = 465;
-const SMTP_USER = process.env.SMTP_USER!;   // e.g. support@saweracollection.com
-const SMTP_PASS = process.env.SMTP_PASS!;   // Hostinger email password
+const SMTP_HOST = process.env.SMTP_HOST || "smtp.hostinger.com";
+const SMTP_PORT = parseInt(process.env.SMTP_PORT || "465", 10);
+const SMTP_USER = process.env.SMTP_USER || "";
 const FROM_NAME = "Sawera Collection";
 const FROM_EMAIL = SMTP_USER;
 
-function createTransporter() {
-  return nodemailer.createTransport({
-    host: SMTP_HOST,
-    port: SMTP_PORT,
-    secure: true, // SSL on port 465
-    auth: { user: SMTP_USER, pass: SMTP_PASS },
-  });
+let authTransporter: nodemailer.Transporter | null = null;
+
+function createTransporter(): nodemailer.Transporter | null {
+  const pass = process.env.SMTP_PASS || process.env.SMTP_PASSWORD || "";
+  if (!pass || !SMTP_USER) return null;
+
+  if (!authTransporter) {
+    authTransporter = nodemailer.createTransport({
+      host: SMTP_HOST,
+      port: SMTP_PORT,
+      secure: SMTP_PORT === 465,
+      pool: true,
+      auth: { user: SMTP_USER, pass },
+    });
+  }
+
+  return authTransporter;
 }
 
 export async function sendPasswordResetOtpEmail(email: string, otp: string) {
-  if (!SMTP_USER || !SMTP_PASS) {
+  const transporter = createTransporter();
+  if (!transporter) {
     throw new Error("SMTP credentials (SMTP_USER, SMTP_PASS) are not configured.");
   }
-
-  const transporter = createTransporter();
 
   await transporter.sendMail({
     from: `"${FROM_NAME}" <${FROM_EMAIL}>`,
@@ -45,11 +53,10 @@ export async function sendPasswordResetOtpEmail(email: string, otp: string) {
 }
 
 export async function sendRegistrationOtpEmail(email: string, otp: string) {
-  if (!SMTP_USER || !SMTP_PASS) {
+  const transporter = createTransporter();
+  if (!transporter) {
     throw new Error("SMTP credentials (SMTP_USER, SMTP_PASS) are not configured.");
   }
-
-  const transporter = createTransporter();
 
   await transporter.sendMail({
     from: `"${FROM_NAME}" <${FROM_EMAIL}>`,

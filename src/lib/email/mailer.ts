@@ -25,43 +25,59 @@ const FROM_NAME = "Sawera Collection";
 /**
  * Creates a reusable server-side Nodemailer transporter with connection pooling.
  */
-function getTransporter() {
-  if (!SMTP_PASS) {
+let mainTransporter: nodemailer.Transporter | null = null;
+let supportTransporter: nodemailer.Transporter | null = null;
+
+/**
+ * Creates or reuses a server-side Nodemailer transporter with connection pooling.
+ */
+function getTransporter(): nodemailer.Transporter | null {
+  const pass = process.env.SMTP_PASS || process.env.SMTP_PASSWORD || "";
+  if (!pass || !SMTP_USER) {
     return null;
   }
 
-  return nodemailer.createTransport({
-    host: SMTP_HOST,
-    port: SMTP_PORT,
-    secure: SMTP_PORT === 465,
-    auth: {
-      user: SMTP_USER,
-      pass: SMTP_PASS,
-    },
-    tls: {
-      rejectUnauthorized: false,
-    },
-  });
+  if (!mainTransporter) {
+    mainTransporter = nodemailer.createTransport({
+      host: SMTP_HOST,
+      port: SMTP_PORT,
+      secure: SMTP_PORT === 465,
+      pool: true,
+      maxConnections: 5,
+      maxMessages: 100,
+      auth: {
+        user: SMTP_USER,
+        pass,
+      },
+    });
+  }
+
+  return mainTransporter;
 }
 
-function getSupportTransporter() {
-  const supportPass = process.env.SMTP_PASSWORD;
-  if (!supportPass) {
+function getSupportTransporter(): nodemailer.Transporter | null {
+  const supportUser = process.env.SUPPORT_SMTP_USER || SUPPORT_EMAIL;
+  const supportPass = process.env.SUPPORT_SMTP_PASS || "";
+  if (!supportPass || !supportUser) {
     return null;
   }
 
-  return nodemailer.createTransport({
-    host: SMTP_HOST,
-    port: SMTP_PORT,
-    secure: SMTP_PORT === 465,
-    auth: {
-      user: SUPPORT_EMAIL,
-      pass: supportPass,
-    },
-    tls: {
-      rejectUnauthorized: false,
-    },
-  });
+  if (!supportTransporter) {
+    supportTransporter = nodemailer.createTransport({
+      host: SMTP_HOST,
+      port: SMTP_PORT,
+      secure: SMTP_PORT === 465,
+      pool: true,
+      maxConnections: 5,
+      maxMessages: 100,
+      auth: {
+        user: supportUser,
+        pass: supportPass,
+      },
+    });
+  }
+
+  return supportTransporter;
 }
 
 function isValidEmail(email?: string | null): boolean {
@@ -150,16 +166,17 @@ export async function sendAdminOrderNotification(params: {
 
   try {
     const { subject, html } = buildAdminOrderNotificationTemplate(params);
+    const recipients = Array.from(new Set([ORDERS_EMAIL, ADMIN_EMAIL].filter(Boolean))).join(", ");
 
     await transporter.sendMail({
       from: `"${FROM_NAME} Orders" <${ORDERS_EMAIL}>`,
-      to: ADMIN_EMAIL,
+      to: recipients,
       replyTo: ORDERS_EMAIL,
       subject,
       html,
     });
 
-    console.info(`[email] Admin order notification sent for #${params.orderId}`);
+    console.info(`[email] Admin order notification sent for #${params.orderId} to ${recipients}`);
     return { ok: true, message: "Admin order notification sent." };
   } catch (err: any) {
     console.error("[email] Failed to send admin order notification:", err?.message || err);
@@ -169,7 +186,7 @@ export async function sendAdminOrderNotification(params: {
 
 /**
  * 3. Legacy unified order email — kept for backward compatibility with /api/notify/order
- *    Now sends BOTH customer confirmation AND admin notification separately.
+ *    Now sends BOTH customer confirmation AND admin notification separately with error isolation.
  *    FROM: order@saweracollection.com
  */
 export async function sendOrderEmail(params: {
@@ -200,20 +217,29 @@ export async function sendOrderEmail(params: {
     discountAmount: params.discountAmount ?? 0,
   };
 
-  // Send customer confirmation
+  // Send customer confirmation (isolated)
   let customerResult = { ok: false, message: "No valid customer email" };
   if (params.customerEmail && isValidEmail(params.customerEmail)) {
-    customerResult = await sendOrderConfirmationToCustomer({
-      ...emailParams,
-      customerEmail: params.customerEmail,
-    });
+    try {
+      customerResult = await sendOrderConfirmationToCustomer({
+        ...emailParams,
+        customerEmail: params.customerEmail,
+      });
+    } catch (err: any) {
+      console.error("[email] Exception sending customer confirmation:", err?.message || err);
+    }
   }
 
-  // Send admin notification (always, regardless of customer email validity)
-  const adminResult = await sendAdminOrderNotification({
-    ...emailParams,
-    customerEmail: params.customerEmail || "Not provided",
-  });
+  // Send admin notification (isolated, regardless of customer email outcome)
+  let adminResult = { ok: false, message: "Failed to send admin notification" };
+  try {
+    adminResult = await sendAdminOrderNotification({
+      ...emailParams,
+      customerEmail: params.customerEmail || "Not provided",
+    });
+  } catch (err: any) {
+    console.error("[email] Exception sending admin notification:", err?.message || err);
+  }
 
   const bothOk = (customerResult.ok || !isValidEmail(params.customerEmail)) && adminResult.ok;
   return {
@@ -306,16 +332,17 @@ export async function sendSupportEmail(data: {
 
   try {
     const { subject, html } = buildContactNotificationTemplate(data);
+    const recipients = Array.from(new Set([SUPPORT_EMAIL, ANALYTICS_ALERT_EMAIL].filter(Boolean))).join(", ");
 
     await transporter.sendMail({
       from: `"${FROM_NAME} Support" <${SUPPORT_EMAIL}>`,
-      to: `${SUPPORT_EMAIL}, ${ANALYTICS_ALERT_EMAIL}`,
+      to: recipients,
       replyTo: isValidEmail(data.email) ? data.email : SUPPORT_EMAIL,
       subject,
       html,
     });
 
-    console.info(`[email] Support inquiry email sent from ${data.name}`);
+    console.info(`[email] Support inquiry email sent from ${data.name} to ${recipients}`);
     return { ok: true, message: "Your message has been sent. We'll get back to you shortly." };
   } catch (err: any) {
     console.error("[email] Failed to send support email:", err?.message || err);
