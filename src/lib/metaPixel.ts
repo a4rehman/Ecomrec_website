@@ -91,11 +91,43 @@ export function initiateCheckout(
   });
 }
 
-/** Standard Meta `Purchase` event with product-level contents. */
+const TRACKED_PURCHASES_KEY = "sawera_pixel_tracked_purchases";
+
+function isPurchaseTracked(orderId?: string): boolean {
+  if (typeof window === "undefined" || !orderId) return false;
+  try {
+    const raw = window.sessionStorage.getItem(TRACKED_PURCHASES_KEY);
+    if (!raw) return false;
+    const list = JSON.parse(raw);
+    return Array.isArray(list) && list.includes(orderId);
+  } catch {
+    return false;
+  }
+}
+
+function markPurchaseTracked(orderId?: string): void {
+  if (typeof window === "undefined" || !orderId) return;
+  try {
+    const raw = window.sessionStorage.getItem(TRACKED_PURCHASES_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    if (!list.includes(orderId)) {
+      list.push(orderId);
+      window.sessionStorage.setItem(TRACKED_PURCHASES_KEY, JSON.stringify(list));
+    }
+  } catch {
+    // Gracefully handle storage quota or disabled storage
+  }
+}
+
+/** Standard Meta `Purchase` event with product-level contents and order-level idempotency. */
 export function purchase(
-  order: { items: { id: string; qty: number }[]; total: number },
+  order: { id?: string; items: { id: string; qty: number }[]; total: number },
   products: Product[]
 ) {
+  if (order.id && isPurchaseTracked(order.id)) {
+    return;
+  }
+
   const contents = order.items.map((item) => {
     const product = products.find((p) => p.id === item.id);
     return {
@@ -116,6 +148,10 @@ export function purchase(
     num_items: order.items.reduce((total, i) => total + i.qty, 0),
     contents
   });
+
+  if (order.id) {
+    markPurchaseTracked(order.id);
+  }
 }
 
 /** Standard Meta `CompleteRegistration` event. */
