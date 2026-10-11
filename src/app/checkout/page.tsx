@@ -35,7 +35,7 @@ export default function CheckoutPage() {
     if (checkoutTracked.current) return;
     checkoutTracked.current = true;
     if (cart.length > 0) {
-      trackInitiateCheckout(cart, products, subtotal);
+      trackInitiateCheckout(cart, products, grandTotal);
       const itemsData = cart
         .map((i) => {
           const p = products.find((prod) => prod.id === i.id);
