@@ -1,4 +1,4 @@
-import nodemailer from "nodemailer";
+import nodemailer, { type Transporter } from "nodemailer";
 import {
   buildOrderConfirmationTemplate,
   buildAdminOrderNotificationTemplate,
@@ -25,13 +25,13 @@ const FROM_NAME = "Sawera Collection";
 /**
  * Creates a reusable server-side Nodemailer transporter with connection pooling.
  */
-let mainTransporter: nodemailer.Transporter | null = null;
-let supportTransporter: nodemailer.Transporter | null = null;
+let mainTransporter: Transporter | null = null;
+let supportTransporter: Transporter | null = null;
 
 /**
  * Creates or reuses a server-side Nodemailer transporter with connection pooling.
  */
-function getTransporter(): nodemailer.Transporter | null {
+function getTransporter(): Transporter | null {
   const pass = process.env.SMTP_PASS || process.env.SMTP_PASSWORD || "";
   if (!pass || !SMTP_USER) {
     return null;
@@ -55,7 +55,7 @@ function getTransporter(): nodemailer.Transporter | null {
   return mainTransporter;
 }
 
-function getSupportTransporter(): nodemailer.Transporter | null {
+function getSupportTransporter(): Transporter | null {
   const supportUser = process.env.SUPPORT_SMTP_USER || SUPPORT_EMAIL;
   const supportPass = process.env.SUPPORT_SMTP_PASS || "";
   if (!supportPass || !supportUser) {

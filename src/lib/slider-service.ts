@@ -100,6 +100,8 @@ async function queryHomepageSlides(): Promise<BannerSlide[]> {
           ctaText: entry.ctaText?.trim() || "SHOP NOW",
           href: `/product/${product.slug}`,
           image: chosenImage,
+          desktopImage: chosenImage,
+          mobileImage: chosenImage,
           ratingText: entry.ratingText?.trim() || "Handcrafted Luxury & Premium Fabrics",
           objectPosition: entry.objectPosition?.trim() || "center 22%",
         });
@@ -126,6 +128,8 @@ async function queryHomepageSlides(): Promise<BannerSlide[]> {
           ctaText: "SHOP NOW",
           href: `/product/${product.slug}`,
           image: validImage,
+          desktopImage: validImage,
+          mobileImage: validImage,
           ratingText: "Handcrafted Luxury & Premium Fabrics",
           objectPosition: "center 22%",
         });

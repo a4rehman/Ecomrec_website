@@ -1,4 +1,4 @@
-import nodemailer from "nodemailer";
+import nodemailer, { type Transporter } from "nodemailer";
 
 const SMTP_HOST = process.env.SMTP_HOST || "smtp.hostinger.com";
 const SMTP_PORT = parseInt(process.env.SMTP_PORT || "465", 10);
@@ -6,9 +6,9 @@ const SMTP_USER = process.env.SMTP_USER || "";
 const FROM_NAME = "Sawera Collection";
 const FROM_EMAIL = SMTP_USER;
 
-let authTransporter: nodemailer.Transporter | null = null;
+let authTransporter: Transporter | null = null;
 
-function createTransporter(): nodemailer.Transporter | null {
+function createTransporter(): Transporter | null {
   const pass = process.env.SMTP_PASS || process.env.SMTP_PASSWORD || "";
   if (!pass || !SMTP_USER) return null;
 

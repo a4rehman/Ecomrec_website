@@ -13,6 +13,7 @@ import { triggerCartToast } from "@/components/commerce/cart-toast";
 import { useRouter } from "next/navigation";
 import { ProductCard } from "./product-card";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
+import { ProductImageZoomModal } from "@/components/commerce/product-image-zoom-modal";
 import Link from "next/link";
 
 export function ProductDetailClient({ initialProduct, slug }: { initialProduct?: Product; slug: string }) {
@@ -64,6 +65,7 @@ function ProductDetailContent({ product, priceTier, products }: { product: Produ
   const [image, setImage] = useState(galleryImages[0]);
   const [size, setSize] = useState(product.sizes[0]);
   const [color, setColor] = useState(product.colors[0]);
+  const [isZoomOpen, setIsZoomOpen] = useState(false);
   const dispatch = useDispatch();
   const wished = useSelector((s: RootState) => s.commerce.wishlist.includes(product.id));
   const recentlyViewedIds = useSelector((s: RootState) => s.commerce.recentlyViewed);
@@ -171,21 +173,41 @@ function ProductDetailContent({ product, priceTier, products }: { product: Produ
               </button>
             ))}
           </div>
-          <div className="relative order-1 aspect-[3/4] sm:aspect-[4/5] w-full overflow-hidden bg-neutral-100 md:order-2">
+          <div
+            onClick={() => setIsZoomOpen(true)}
+            className="group relative order-1 aspect-[3/4] sm:aspect-[4/5] w-full overflow-hidden bg-neutral-100 md:order-2 cursor-zoom-in"
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                setIsZoomOpen(true);
+              }
+            }}
+            aria-label={`Zoom in on ${product.name}`}
+          >
             <Image
               src={image || "/images/hero_lawn.png"}
               alt={productImageAlt(product)}
               fill
               priority
               sizes="(max-width: 768px) 100vw, 55vw"
-              className="object-cover transition duration-500 hover:scale-105"
+              className="object-cover transition duration-500 group-hover:scale-105"
               onError={(e) => {
                 (e.currentTarget as HTMLImageElement).src = "/images/hero_lawn.png";
               }}
             />
-            <span className="glass absolute bottom-3 right-3 sm:bottom-5 sm:right-5 flex items-center gap-1.5 sm:gap-2 px-3 py-2 sm:px-4 sm:py-3 text-xs sm:text-sm">
-              <ZoomIn size={15} /> Hover to zoom
-            </span>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsZoomOpen(true);
+              }}
+              aria-label="Click to zoom image"
+              className="glass absolute bottom-3 right-3 sm:bottom-5 sm:right-5 flex items-center gap-1.5 sm:gap-2 px-3 py-2 sm:px-4 sm:py-3 text-xs sm:text-sm transition-transform duration-200 group-hover:scale-105 text-foreground cursor-pointer"
+            >
+              <ZoomIn size={15} /> Click to zoom
+            </button>
           </div>
         </div>
         <div className="min-w-0 lg:sticky lg:top-32 lg:h-fit">
@@ -310,6 +332,13 @@ function ProductDetailContent({ product, priceTier, products }: { product: Produ
           </div>
         </section>
       )}
+          <ProductImageZoomModal
+        isOpen={isZoomOpen}
+        onClose={() => setIsZoomOpen(false)}
+        images={galleryImages}
+        initialIndex={galleryImages.indexOf(image) >= 0 ? galleryImages.indexOf(image) : 0}
+        productName={product.name}
+      />
     </section>
   );
 }

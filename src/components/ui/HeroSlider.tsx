@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, ChevronLeft, ChevronRight, Star } from "lucide-react";
 import { motion, AnimatePresence, type Variants } from "framer-motion";
@@ -21,8 +20,11 @@ export interface BannerSlide {
   ctaText: string;
   href: string;
   image: string;
+  desktopImage?: string;
+  mobileImage?: string;
   ratingText: string;
   objectPosition?: string;
+  mobileObjectPosition?: string;
 }
 
 export const HERO_BANNER_SLIDES: BannerSlide[] = [
@@ -34,8 +36,11 @@ export const HERO_BANNER_SLIDES: BannerSlide[] = [
     ctaText: "DISCOVER LUXURY PRET",
     href: "/shop?category=Luxury%20Lawn",
     image: "/home_page_images/hero_banner_1_lavender.jpg",
+    desktopImage: "/home_page_images/hero_banner_1_lavender.jpg",
+    mobileImage: "/home_page_images/hero_banner_1_lavender_mobile.jpg",
     ratingText: "Handcrafted Luxury & Premium Fabrics",
     objectPosition: "center 22%",
+    mobileObjectPosition: "center top",
   },
   {
     id: "slide-crimson-lawn",
@@ -45,8 +50,11 @@ export const HERO_BANNER_SLIDES: BannerSlide[] = [
     ctaText: "DISCOVER PRINTED LAWN",
     href: "/shop?category=Printed%20Lawn",
     image: "/home_page_images/hero_banner_2_crimson.jpg",
+    desktopImage: "/home_page_images/hero_banner_2_crimson.jpg",
+    mobileImage: "/home_page_images/hero_banner_2_crimson_mobile.jpg",
     ratingText: "Pure Breathable Lawn & Resham Embroidery",
     objectPosition: "center 20%",
+    mobileObjectPosition: "center top",
   },
   {
     id: "slide-teal-grace",
@@ -56,8 +64,11 @@ export const HERO_BANNER_SLIDES: BannerSlide[] = [
     ctaText: "FIND YOUR SIGNATURE PIECE",
     href: "/shop?category=Pret%20Wear",
     image: "/home_page_images/hero_banner_3_teal.jpg",
+    desktopImage: "/home_page_images/hero_banner_3_teal.jpg",
+    mobileImage: "/home_page_images/hero_banner_3_teal_mobile.jpg",
     ratingText: "Artisan Stitched & Ready to Wear",
     objectPosition: "center 25%",
+    mobileObjectPosition: "center top",
   },
   {
     id: "slide-royal-black",
@@ -67,8 +78,11 @@ export const HERO_BANNER_SLIDES: BannerSlide[] = [
     ctaText: "DISCOVER FESTIVE FORMALS",
     href: "/shop?category=Festive%20Chiffon",
     image: "/home_page_images/hero_banner_4_royal_black.jpg",
+    desktopImage: "/home_page_images/hero_banner_4_royal_black.jpg",
+    mobileImage: "/home_page_images/hero_banner_4_royal_black_mobile.jpg",
     ratingText: "Heritage Zari & Antique Zardozi Work",
     objectPosition: "center 22%",
+    mobileObjectPosition: "center top",
   },
   {
     id: "slide-blush-summer",
@@ -78,8 +92,11 @@ export const HERO_BANNER_SLIDES: BannerSlide[] = [
     ctaText: "EXPLORE SUMMER EDIT",
     href: "/shop?category=Printed%20Lawn",
     image: "/home_page_images/hero_banner_5_blush.jpg",
+    desktopImage: "/home_page_images/hero_banner_5_blush.jpg",
+    mobileImage: "/home_page_images/hero_banner_5_blush_mobile.jpg",
     ratingText: "Summer Lawn & Pure Silk Dupattas",
     objectPosition: "center 20%",
+    mobileObjectPosition: "center top",
   },
 ];
 
@@ -88,24 +105,24 @@ const SLIDE_DURATION = 6500;
 const textContainerVariants: Variants = {
   hidden: {},
   show: {
-    transition: { staggerChildren: 0.1, delayChildren: 0.15 },
+    transition: { staggerChildren: 0.08, delayChildren: 0.12 },
   },
   exit: {
-    transition: { staggerChildren: 0.05, staggerDirection: -1 },
+    transition: { staggerChildren: 0.04, staggerDirection: -1 },
   },
 };
 
 const textChildVariants: Variants = {
-  hidden: { opacity: 0, y: 22 },
+  hidden: { opacity: 0, y: 18 },
   show: {
     opacity: 1,
     y: 0,
-    transition: { duration: 0.55, ease: [0.16, 1, 0.3, 1] as const },
+    transition: { duration: 0.45, ease: [0.16, 1, 0.3, 1] as const },
   },
   exit: {
     opacity: 0,
-    y: -14,
-    transition: { duration: 0.25, ease: "easeIn" },
+    y: -10,
+    transition: { duration: 0.2, ease: "easeIn" },
   },
 };
 
@@ -123,8 +140,11 @@ export function HeroSlider({ slides: customSlides, products }: HeroSliderProps) 
             ctaText: "SHOP NOW",
             href: `/product/${p.slug}`,
             image: img,
+            desktopImage: img,
+            mobileImage: img,
             ratingText: "Handcrafted Luxury & Premium Fabrics",
             objectPosition: "center 22%",
+            mobileObjectPosition: "center top",
           };
         })
       : HERO_BANNER_SLIDES;
@@ -171,7 +191,7 @@ export function HeroSlider({ slides: customSlides, products }: HeroSliderProps) 
 
   return (
     <section
-      className="relative w-full overflow-hidden bg-[#120e0d] select-none"
+      className="relative w-full overflow-hidden select-none bg-neutral-900"
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
       onTouchStart={handleTouchStart}
@@ -179,40 +199,47 @@ export function HeroSlider({ slides: customSlides, products }: HeroSliderProps) 
       aria-roledescription="carousel"
       aria-label="Featured collection slider"
     >
-      {/* Container height - optimized for immersive luxury hero view */}
-      <div className="relative h-[82svh] min-h-[560px] max-h-[860px] w-full md:h-[86svh]">
-        {/* Full-width Background Image Layer with smooth fade cross-transition */}
+      {/* Responsive Container height: compact and well-proportioned on mobile, expansive on desktop */}
+      <div className="relative h-[66svh] min-h-[480px] max-h-[660px] w-full md:h-[86svh] md:min-h-[560px] md:max-h-[860px]">
+        {/* Full-width Background Image Layer with pure fade transition (no zoom/crop artifacts) */}
         <AnimatePresence initial={false} mode="sync">
           <motion.div
             key={slide.id}
-            initial={{ opacity: 0, scale: 1.04 }}
-            animate={{ opacity: 1, scale: 1 }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.85, ease: [0.25, 1, 0.5, 1] }}
+            transition={{ duration: 0.7, ease: [0.25, 1, 0.5, 1] }}
             className="absolute inset-0 z-0"
           >
-            <Image
-              src={slide.image}
-              alt={`${slide.title} - Sawera Collection`}
-              fill
-              priority={current === 0}
-              loading={current === 0 ? "eager" : "lazy"}
-              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 100vw, 1920px"
-              quality={80}
-              style={{ objectPosition: slide.objectPosition || "center 22%" }}
-              className="object-cover object-center"
-            />
+            <picture className="absolute inset-0 block w-full h-full">
+              {slide.mobileImage && (
+                <source
+                  media="(max-width: 767px)"
+                  srcSet={slide.mobileImage}
+                />
+              )}
+              <source
+                media="(min-width: 768px)"
+                srcSet={slide.desktopImage || slide.image}
+              />
+              <img
+                src={slide.desktopImage || slide.image}
+                alt={`${slide.title} - Sawera Collection`}
+                style={{
+                  objectPosition: slide.objectPosition || "center 22%",
+                }}
+                className="w-full h-full object-cover"
+                loading={current === 0 ? "eager" : "lazy"}
+                fetchPriority={current === 0 ? "high" : "auto"}
+              />
+            </picture>
           </motion.div>
         </AnimatePresence>
 
-        {/* Cinematic Multi-stop Dark Gradient Vignette for perfect text legibility without blocking the model */}
-        <div className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-t from-black/90 via-black/40 to-black/20 md:bg-gradient-to-r md:from-black/85 md:via-black/45 md:via-40% md:to-transparent" />
-        <div className="pointer-events-none absolute inset-0 z-10 bg-black/15" />
-
-        {/* Content Overlay */}
-        <div className="relative z-20 flex h-full items-end md:items-center pb-20 md:pb-0">
+        {/* Content Overlay with Localized Text Readability - Model and Suit Remain 100% Vibrant & Un-tinted */}
+        <div className="relative z-20 flex h-full items-end md:items-center pb-16 md:pb-0">
           <div className="container-lux w-full">
-            <div className="max-w-2xl text-white">
+            <div className="max-w-xl text-white">
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div
                   key={`${slide.id}-content`}
@@ -220,12 +247,12 @@ export function HeroSlider({ slides: customSlides, products }: HeroSliderProps) 
                   initial="hidden"
                   animate="show"
                   exit="exit"
-                  className="space-y-4 md:space-y-5"
+                  className="space-y-3 sm:space-y-4 md:space-y-5 p-4.5 sm:p-6 md:p-8 rounded-2xl bg-black/40 backdrop-blur-sm border border-white/10 shadow-2xl"
                 >
                   {/* Category Tagline */}
                   <motion.div variants={textChildVariants} className="flex items-center gap-2">
                     <span className="h-[2px] w-6 bg-accent" />
-                    <span className="text-[11px] md:text-xs font-semibold uppercase tracking-[0.28em] text-white/90 drop-shadow">
+                    <span className="text-[10px] sm:text-[11px] md:text-xs font-semibold uppercase tracking-[0.25em] text-white/95">
                       {slide.tagline}
                     </span>
                   </motion.div>
@@ -233,7 +260,7 @@ export function HeroSlider({ slides: customSlides, products }: HeroSliderProps) 
                   {/* Main Bold Headline */}
                   <motion.h1
                     variants={textChildVariants}
-                    className="font-serif text-3xl font-bold leading-[1.08] tracking-tight sm:text-5xl md:text-6xl lg:text-7xl drop-shadow-md text-white"
+                    className="font-serif text-2xl font-bold leading-[1.12] tracking-tight sm:text-4xl md:text-5xl lg:text-6xl text-white"
                   >
                     {slide.title}
                   </motion.h1>
@@ -241,13 +268,13 @@ export function HeroSlider({ slides: customSlides, products }: HeroSliderProps) 
                   {/* 2-line Description */}
                   <motion.p
                     variants={textChildVariants}
-                    className="max-w-lg text-xs leading-relaxed text-white/90 sm:text-sm sm:leading-6 md:text-base md:leading-7 drop-shadow"
+                    className="max-w-md text-xs leading-relaxed text-white/90 sm:text-sm sm:leading-6 md:text-base md:leading-7"
                   >
                     {slide.description}
                   </motion.p>
 
                   {/* CTA Button */}
-                  <motion.div variants={textChildVariants} className="pt-2 sm:pt-3">
+                  <motion.div variants={textChildVariants} className="pt-1.5 sm:pt-2">
                     <motion.div
                       whileHover={{ scale: 1.03 }}
                       whileTap={{ scale: 0.97 }}
@@ -256,11 +283,11 @@ export function HeroSlider({ slides: customSlides, products }: HeroSliderProps) 
                     >
                       <Link
                         href={slide.href}
-                        className="group inline-flex items-center gap-3 rounded-full border border-white/20 bg-black/40 px-6 py-3.5 text-xs font-semibold uppercase tracking-wider text-white shadow-xl backdrop-blur-md transition-all duration-300 hover:border-white/50 hover:bg-white hover:text-black sm:px-8 sm:py-4 sm:text-sm"
+                        className="group inline-flex items-center gap-2.5 rounded-full border border-white/30 bg-white/10 px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-white shadow-lg backdrop-blur-md transition-all duration-300 hover:border-white hover:bg-white hover:text-black sm:px-7 sm:py-3.5 sm:text-sm"
                       >
                         <span>{slide.ctaText}</span>
                         <ArrowRight
-                          size={16}
+                          size={15}
                           className="transition-transform duration-300 group-hover:translate-x-1"
                         />
                       </Link>
@@ -270,11 +297,11 @@ export function HeroSlider({ slides: customSlides, products }: HeroSliderProps) 
                   {/* Star Rating Badge */}
                   <motion.div
                     variants={textChildVariants}
-                    className="flex items-center gap-2 pt-1 text-[11px] text-white/80 drop-shadow sm:text-xs"
+                    className="flex items-center gap-2 pt-0.5 text-[10px] text-white/80 sm:text-xs"
                   >
                     <div className="flex text-amber-400">
                       {[...Array(5)].map((_, i) => (
-                        <Star key={i} size={13} fill="currentColor" stroke="none" />
+                        <Star key={i} size={12} fill="currentColor" stroke="none" />
                       ))}
                     </div>
                     <span>{slide.ratingText}</span>
@@ -285,12 +312,12 @@ export function HeroSlider({ slides: customSlides, products }: HeroSliderProps) 
           </div>
         </div>
 
-        {/* Left & Right Chevrons */}
+        {/* Left & Right Chevrons (Desktop) */}
         <motion.button
           onClick={prev}
           whileHover={{ scale: 1.08, backgroundColor: "rgba(255, 255, 255, 0.95)", color: "#000" }}
           whileTap={{ scale: 0.94 }}
-          className="focus-ring absolute left-3 top-1/2 z-30 hidden -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-black/35 p-3 text-white backdrop-blur-md transition-all duration-300 sm:flex md:left-6"
+          className="focus-ring absolute left-3 top-1/2 z-30 hidden -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-black/40 p-3 text-white backdrop-blur-md transition-all duration-300 sm:flex md:left-6"
           aria-label="Previous slide"
         >
           <ChevronLeft size={22} />
@@ -300,14 +327,14 @@ export function HeroSlider({ slides: customSlides, products }: HeroSliderProps) 
           onClick={next}
           whileHover={{ scale: 1.08, backgroundColor: "rgba(255, 255, 255, 0.95)", color: "#000" }}
           whileTap={{ scale: 0.94 }}
-          className="focus-ring absolute right-3 top-1/2 z-30 hidden -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-black/35 p-3 text-white backdrop-blur-md transition-all duration-300 sm:flex md:right-6"
+          className="focus-ring absolute right-3 top-1/2 z-30 hidden -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-black/40 p-3 text-white backdrop-blur-md transition-all duration-300 sm:flex md:right-6"
           aria-label="Next slide"
         >
           <ChevronRight size={22} />
         </motion.button>
 
-        {/* Horizontal Segment Progress Bars at Bottom Center (Matching Zellbury reference) */}
-        <div className="absolute bottom-6 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 md:gap-3">
+        {/* Horizontal Segment Progress Bars at Bottom Center */}
+        <div className="absolute bottom-5 md:bottom-6 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 md:gap-3">
           {slides.map((s, i) => (
             <button
               key={s.id}
