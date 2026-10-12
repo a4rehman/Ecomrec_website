@@ -247,7 +247,7 @@ export function HeroSlider({ slides: customSlides, products }: HeroSliderProps) 
                   initial="hidden"
                   animate="show"
                   exit="exit"
-                  className="space-y-3 sm:space-y-4 md:space-y-5 p-4.5 sm:p-6 md:p-8 rounded-2xl bg-black/40 backdrop-blur-sm border border-white/10 shadow-2xl"
+                  className="space-y-3 sm:space-y-4 md:space-y-5 drop-shadow-[0_2px_10px_rgba(0,0,0,0.8)]"
                 >
                   {/* Category Tagline */}
                   <motion.div variants={textChildVariants} className="flex items-center gap-2">

@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/db";
+﻿import { prisma } from "@/lib/db";
 import { unstable_cache } from "next/cache";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { HERO_BANNER_SLIDES, type BannerSlide } from "@/components/ui/HeroSlider";
@@ -7,7 +7,9 @@ import { listProducts } from "@/lib/product-service";
 export interface HomeSliderItem {
   id: string;
   productId: string;
-  selectedImage: string | null;
+  selectedImage: string | null; // Desktop banner image
+  mobileImage?: string | null;  // Dedicated mobile banner image
+  ctaUrl?: string | null;       // Custom CTA destination URL
   sliderOrder: number;
   tagline: string | null;
   title: string | null;
@@ -28,6 +30,73 @@ export interface HomeSliderItem {
     description?: string;
     status?: string;
     isActive?: boolean;
+  };
+}
+
+interface SlideMetadataPayload {
+  __v: 1;
+  desc?: string;
+  mobileImage?: string | null;
+  ctaUrl?: string | null;
+}
+
+/**
+ * Serializes custom slide metadata (mobileImage, ctaUrl) safely inside
+ * the database TEXT description field, ensuring zero-migration backwards compatibility.
+ */
+export function serializeSlideDescription(
+  desc: string | null | undefined,
+  mobileImage?: string | null,
+  ctaUrl?: string | null
+): string | null {
+  const cleanDesc = desc?.trim() || "";
+  const cleanMobile = mobileImage?.trim() || null;
+  const cleanCta = ctaUrl?.trim() || null;
+
+  if (!cleanMobile && !cleanCta) {
+    return cleanDesc || null;
+  }
+
+  const payload: SlideMetadataPayload = {
+    __v: 1,
+    desc: cleanDesc,
+    mobileImage: cleanMobile,
+    ctaUrl: cleanCta,
+  };
+
+  return JSON.stringify(payload);
+}
+
+/**
+ * Safely parses slide description and extracts optional mobileImage and ctaUrl.
+ */
+export function parseSlideDescription(raw: string | null | undefined): {
+  description: string | null;
+  mobileImage: string | null;
+  ctaUrl: string | null;
+} {
+  if (!raw) {
+    return { description: null, mobileImage: null, ctaUrl: null };
+  }
+
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('{"__v":') || trimmed.startsWith('{"desc":')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      return {
+        description: parsed.desc || parsed.description || null,
+        mobileImage: parsed.mobileImage || null,
+        ctaUrl: parsed.ctaUrl || null,
+      };
+    } catch {
+      // Fallback to literal string
+    }
+  }
+
+  return {
+    description: trimmed || null,
+    mobileImage: null,
+    ctaUrl: null,
   };
 }
 
@@ -61,47 +130,68 @@ async function queryHomepageSlides(): Promise<BannerSlide[]> {
     }
 
     if (sliderEntries && sliderEntries.length > 0) {
-      const productIds = sliderEntries.map((s) => s.productId);
-      const dbProducts = await prisma.product.findMany({
-        where: {
-          id: { in: productIds },
-          status: "published",
-          isActive: true,
-        },
-      });
+      const productIds = sliderEntries
+        .map((s) => s.productId)
+        .filter((id) => id && id !== "custom");
+
+      let dbProducts: any[] = [];
+      if (productIds.length > 0) {
+        try {
+          dbProducts = await prisma.product.findMany({
+            where: {
+              id: { in: productIds },
+              status: "published",
+              isActive: true,
+            },
+          });
+        } catch (prodErr) {
+          console.warn("Product lookup for home slider failed:", prodErr);
+        }
+      }
 
       const productMap = new Map(dbProducts.map((p) => [p.id, p]));
       const slides: BannerSlide[] = [];
 
       for (const entry of sliderEntries) {
         const product = productMap.get(entry.productId);
-        if (!product) continue;
+        const meta = parseSlideDescription(entry.description);
 
-        const productImages = parseImages(product.images);
-        if (productImages.length === 0) continue;
-
-        // Choose selected image or fallback to first product image
         let chosenImage = entry.selectedImage?.trim();
-        if (!chosenImage || !productImages.includes(chosenImage)) {
-          chosenImage = productImages[0];
+
+        // If linked to a product, validate and resolve image if not explicitly set
+        if (product) {
+          const productImages = parseImages(product.images);
+          if (!chosenImage || !productImages.includes(chosenImage)) {
+            chosenImage = productImages.find((img) => img && !img.startsWith("data:")) || chosenImage || productImages[0];
+          }
         }
 
-        // Avoid broken or data URI images in hero LCP
+        // Avoid empty or data URI images in hero LCP
         if (!chosenImage || chosenImage.startsWith("data:")) {
-          chosenImage = productImages.find((img) => !img.startsWith("data:")) || productImages[0];
+          continue;
         }
-        if (!chosenImage) continue;
+
+        // Dedicated mobile image with documented fallback to desktop image
+        const mobileImage = meta.mobileImage?.trim() || chosenImage;
+
+        // Custom CTA destination URL with fallback to product slug or shop
+        const href = meta.ctaUrl?.trim() || (product ? `/product/${product.slug}` : "/shop");
 
         slides.push({
-          id: `slide-product-${product.id}`,
-          tagline: entry.tagline?.trim() || product.category?.toUpperCase() || "PREMIUM EMBROIDERY",
-          title: entry.title?.trim() || product.name,
-          description: entry.description?.trim() || (product.fabric ? `${product.fabric} with signature embroidery and graceful drape.` : product.description.slice(0, 140)),
+          id: `slide-${entry.id || (product ? `prod-${product.id}` : Math.random().toString(36).slice(2))}`,
+          tagline: entry.tagline?.trim() || product?.category?.toUpperCase() || "SAWERA COLLECTION",
+          title: entry.title?.trim() || product?.name || "Exclusive Collection",
+          description:
+            meta.description?.trim() ||
+            (product?.fabric
+              ? `${product.fabric} with signature embroidery and graceful drape.`
+              : product?.description?.slice(0, 140)) ||
+            "Handcrafted luxury and artisan detailing.",
           ctaText: entry.ctaText?.trim() || "SHOP NOW",
-          href: `/product/${product.slug}`,
+          href,
           image: chosenImage,
           desktopImage: chosenImage,
-          mobileImage: chosenImage,
+          mobileImage,
           ratingText: entry.ratingText?.trim() || "Handcrafted Luxury & Premium Fabrics",
           objectPosition: entry.objectPosition?.trim() || "center 22%",
         });
@@ -159,23 +249,33 @@ export async function listAdminSliders(): Promise<HomeSliderItem[]> {
       orderBy: { sliderOrder: "asc" },
     });
 
-    const productIds = entries.map((e) => e.productId);
-    const products = await prisma.product.findMany({
-      where: { id: { in: productIds } },
-    });
+    const productIds = entries
+      .map((e) => e.productId)
+      .filter((id) => id && id !== "custom");
+
+    let products: any[] = [];
+    if (productIds.length > 0) {
+      products = await prisma.product.findMany({
+        where: { id: { in: productIds } },
+      });
+    }
 
     const productMap = new Map(products.map((p) => [p.id, p]));
 
     return entries.map((entry) => {
       const prod = productMap.get(entry.productId);
+      const meta = parseSlideDescription(entry.description);
+
       return {
         id: entry.id,
         productId: entry.productId,
         selectedImage: entry.selectedImage,
+        mobileImage: meta.mobileImage,
+        ctaUrl: meta.ctaUrl,
         sliderOrder: entry.sliderOrder,
         tagline: entry.tagline,
         title: entry.title,
-        description: entry.description,
+        description: meta.description,
         ctaText: entry.ctaText,
         ratingText: entry.ratingText,
         objectPosition: entry.objectPosition,
