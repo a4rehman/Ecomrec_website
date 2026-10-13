@@ -6,7 +6,10 @@
 import {
   sendOrderEmail,
   sendSupportEmail,
+  sendOrderStatusEmail,
+  OrderItemSummary,
 } from "@/lib/email/mailer";
+import { prisma } from "@/lib/db";
 import {
   ContactNotificationData,
   EmailSendResult,
@@ -45,15 +48,67 @@ export async function sendOrderStatusUpdateNotification(params: {
   customerName: string;
   orderId: string;
   status: OrderActionType | string;
+  customerPhone?: string;
+  shippingAddress?: string;
+  city?: string;
+  zip?: string;
+  paymentMethod?: string;
+  items?: OrderItemSummary[];
+  totalAmount?: number;
 }): Promise<EmailSendResult> {
-  const res = await sendOrderEmail({
+  let orderData = {
+    customerPhone: params.customerPhone || "",
+    shippingAddress: params.shippingAddress || "",
+    city: params.city,
+    zip: params.zip,
+    paymentMethod: params.paymentMethod,
+    items: params.items || [],
+    totalAmount: params.totalAmount || 0,
+  };
+
+  // If items or totalAmount are missing, fetch authoritative persisted order from DB
+  if (orderData.items.length === 0 || orderData.totalAmount === 0) {
+    try {
+      const persisted = await prisma.order.findUnique({
+        where: { id: params.orderId },
+        include: { items: true },
+      });
+      if (persisted) {
+        orderData = {
+          customerPhone: persisted.phone || orderData.customerPhone,
+          shippingAddress: persisted.address || orderData.shippingAddress,
+          city: persisted.city || orderData.city,
+          zip: persisted.zip || orderData.zip,
+          paymentMethod: persisted.method || orderData.paymentMethod,
+          items: (persisted.items || []).map((item) => ({
+            productName: item.productName,
+            quantity: item.qty,
+            size: item.size || undefined,
+            color: item.color || undefined,
+            unitPrice: item.unitPrice,
+            lineTotal: item.unitPrice * item.qty,
+          })),
+          totalAmount: persisted.total,
+        };
+      } else {
+        console.warn(`[email] Order #${params.orderId} not found in DB during status update notification.`);
+      }
+    } catch (err) {
+      console.error(`[email] Failed to fetch authoritative order #${params.orderId} for notification:`, err);
+    }
+  }
+
+  const res = await sendOrderStatusEmail({
     orderId: params.orderId,
     customerName: params.customerName,
-    customerPhone: "",
+    customerPhone: orderData.customerPhone,
     customerEmail: params.customerEmail,
-    shippingAddress: "",
-    items: [],
-    totalAmount: 0,
+    shippingAddress: orderData.shippingAddress,
+    city: orderData.city,
+    zip: orderData.zip,
+    paymentMethod: orderData.paymentMethod,
+    items: orderData.items,
+    totalAmount: orderData.totalAmount,
     dateTime: new Date().toLocaleString("en-PK", { timeZone: "Asia/Karachi" }),
     status: (params.status as OrderActionType) || "Processing",
   });

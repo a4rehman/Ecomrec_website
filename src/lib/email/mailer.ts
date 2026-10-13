@@ -2,6 +2,7 @@ import nodemailer, { type Transporter } from "nodemailer";
 import {
   buildOrderConfirmationTemplate,
   buildAdminOrderNotificationTemplate,
+  buildAdminOrderStatusUpdateTemplate,
   buildSessionSummaryTemplate,
   buildImportantEventAlertTemplate,
   buildContactNotificationTemplate,
@@ -29,9 +30,20 @@ let mainTransporter: Transporter | null = null;
 let supportTransporter: Transporter | null = null;
 
 /**
+ * Test utility: override transporter for unit / integration tests
+ */
+export function setCustomTransporter(transporter: Transporter | null) {
+  mainTransporter = transporter;
+}
+
+/**
  * Creates or reuses a server-side Nodemailer transporter with connection pooling.
  */
 function getTransporter(): Transporter | null {
+  if (mainTransporter) {
+    return mainTransporter;
+  }
+
   const pass = process.env.SMTP_PASS || process.env.SMTP_PASSWORD || "";
   if (!pass || !SMTP_USER) {
     return null;
@@ -156,8 +168,11 @@ export async function sendAdminOrderNotification(params: {
   couponCode?: string;
   totalAmount: number;
   dateTime: string;
-  status: OrderActionType;
+  status: OrderActionType | string;
 }): Promise<{ ok: boolean; message: string }> {
+  if (params.status && params.status !== "Placed") {
+    return sendAdminOrderStatusNotification(params);
+  }
   const transporter = getTransporter();
   if (!transporter) {
     console.warn("[email] SMTP credentials not configured. Admin notification email skipped.");
@@ -182,6 +197,124 @@ export async function sendAdminOrderNotification(params: {
     console.error("[email] Failed to send admin order notification:", err?.message || err);
     return { ok: false, message: "Failed to send admin order notification." };
   }
+}
+
+
+/**
+ * 2b. Send Admin/Owner Order Status Update notification email TO raowaqar127@gmail.com
+ *     FROM: order@saweracollection.com
+ */
+export async function sendAdminOrderStatusNotification(params: {
+  orderId: string;
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string;
+  shippingAddress: string;
+  city?: string;
+  zip?: string;
+  paymentMethod?: string;
+  items: OrderItemSummary[];
+  subtotal: number;
+  discountAmount?: number;
+  couponCode?: string;
+  totalAmount: number;
+  dateTime: string;
+  status: OrderActionType | string;
+}): Promise<{ ok: boolean; message: string }> {
+  const transporter = getTransporter();
+  if (!transporter) {
+    console.warn("[email] SMTP credentials not configured. Admin status notification skipped.");
+    return { ok: false, message: "SMTP credentials not configured" };
+  }
+
+  try {
+    const { subject, html } = buildAdminOrderStatusUpdateTemplate(params);
+    const recipients = Array.from(new Set([ORDERS_EMAIL, ADMIN_EMAIL].filter(Boolean))).join(", ");
+
+    await transporter.sendMail({
+      from: `"${FROM_NAME} Orders" <${ORDERS_EMAIL}>`,
+      to: recipients,
+      replyTo: ORDERS_EMAIL,
+      subject,
+      html,
+    });
+
+    console.info(`[email] Admin status notification sent for #${params.orderId} (${params.status}) to ${recipients}`);
+    return { ok: true, message: "Admin status notification sent." };
+  } catch (err: any) {
+    console.error("[email] Failed to send admin status notification:", err?.message || err);
+    return { ok: false, message: "Failed to send admin status notification." };
+  }
+}
+
+/**
+ * 2c. Authoritative unified status email — sends BOTH customer status update
+ *     AND admin status update separately with error isolation.
+ */
+export async function sendOrderStatusEmail(params: {
+  orderId: string;
+  customerName: string;
+  customerPhone: string;
+  customerEmail?: string;
+  shippingAddress: string;
+  city?: string;
+  zip?: string;
+  paymentMethod?: string;
+  items: OrderItemSummary[];
+  subtotal?: number;
+  discountAmount?: number;
+  couponCode?: string;
+  totalAmount: number;
+  dateTime?: string;
+  status: OrderActionType | string;
+}): Promise<{ ok: boolean; message: string; customerResult?: any; adminResult?: any }> {
+  const transporter = getTransporter();
+  if (!transporter) {
+    console.warn("[email] SMTP credentials not configured. Order status update emails skipped.");
+    return { ok: false, message: "SMTP credentials not configured" };
+  }
+
+  const dateTime = params.dateTime || new Date().toLocaleString("en-PK", { timeZone: "Asia/Karachi" });
+  const emailParams = {
+    ...params,
+    dateTime,
+    customerEmail: params.customerEmail || "",
+    subtotal: params.subtotal ?? params.totalAmount,
+    discountAmount: params.discountAmount ?? 0,
+    status: (params.status as OrderActionType) || "Processing",
+  };
+
+  // 1. Send customer status update notification (isolated)
+  let customerResult = { ok: false, message: "No valid customer email" };
+  if (params.customerEmail && isValidEmail(params.customerEmail)) {
+    try {
+      customerResult = await sendOrderConfirmationToCustomer({
+        ...emailParams,
+        customerEmail: params.customerEmail,
+      });
+    } catch (err: any) {
+      console.error("[email] Exception sending customer status update:", err?.message || err);
+    }
+  }
+
+  // 2. Send admin status update notification (isolated)
+  let adminResult = { ok: false, message: "Failed to send admin status notification" };
+  try {
+    adminResult = await sendAdminOrderStatusNotification({
+      ...emailParams,
+      customerEmail: params.customerEmail || "Not provided",
+    });
+  } catch (err: any) {
+    console.error("[email] Exception sending admin status update notification:", err?.message || err);
+  }
+
+  const ok = (customerResult.ok || !isValidEmail(params.customerEmail)) && adminResult.ok;
+  return {
+    ok,
+    message: ok ? "Order status update notifications sent." : "One or more status notifications encountered an issue.",
+    customerResult,
+    adminResult,
+  };
 }
 
 /**
@@ -232,11 +365,19 @@ export async function sendOrderEmail(params: {
 
   // Send admin notification (isolated, regardless of customer email outcome)
   let adminResult = { ok: false, message: "Failed to send admin notification" };
+  const isNewOrder = !params.status || params.status === "Placed";
   try {
-    adminResult = await sendAdminOrderNotification({
-      ...emailParams,
-      customerEmail: params.customerEmail || "Not provided",
-    });
+    if (isNewOrder) {
+      adminResult = await sendAdminOrderNotification({
+        ...emailParams,
+        customerEmail: params.customerEmail || "Not provided",
+      });
+    } else {
+      adminResult = await sendAdminOrderStatusNotification({
+        ...emailParams,
+        customerEmail: params.customerEmail || "Not provided",
+      });
+    }
   } catch (err: any) {
     console.error("[email] Exception sending admin notification:", err?.message || err);
   }
