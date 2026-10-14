@@ -21,6 +21,34 @@ interface HomeSliderManagerProps {
   onToast: (msg: string) => void;
 }
 
+const HERO_IMAGE_PRESETS = [
+  {
+    name: "Lavender",
+    desktop: "/home_page_images/hero_banner_1_lavender.jpg",
+    mobile: "/home_page_images/hero_banner_1_lavender_mobile.jpg",
+  },
+  {
+    name: "Crimson",
+    desktop: "/home_page_images/hero_banner_2_crimson.jpg",
+    mobile: "/home_page_images/hero_banner_2_crimson_mobile.jpg",
+  },
+  {
+    name: "Teal",
+    desktop: "/home_page_images/hero_banner_3_teal.jpg",
+    mobile: "/home_page_images/hero_banner_3_teal_mobile.jpg",
+  },
+  {
+    name: "Royal Black",
+    desktop: "/home_page_images/hero_banner_4_royal_black.jpg",
+    mobile: "/home_page_images/hero_banner_4_royal_black_mobile.jpg",
+  },
+  {
+    name: "Blush",
+    desktop: "/home_page_images/hero_banner_5_blush.jpg",
+    mobile: "/home_page_images/hero_banner_5_blush_mobile.jpg",
+  },
+];
+
 export function HomeSliderManager({ products, onToast }: HomeSliderManagerProps) {
   const [sliders, setSliders] = useState<HomeSliderItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -150,9 +178,12 @@ export function HomeSliderManager({ products, onToast }: HomeSliderManagerProps)
   };
 
   const handleFieldChange = (index: number, field: keyof HomeSliderItem, value: any) => {
-    const next = [...sliders];
-    next[index] = { ...next[index], [field]: value };
-    setSliders(next);
+    setSliders((prev) => {
+      const next = [...prev];
+      if (!next[index]) return prev;
+      next[index] = { ...next[index], [field]: value };
+      return next;
+    });
   };
 
   const handleImageFileUpload = async (
@@ -174,13 +205,16 @@ export function HomeSliderManager({ products, onToast }: HomeSliderManagerProps)
     setUploadingState({ index, target });
     try {
       const uploadedUrl = await uploadSliderImage(file);
-      const next = [...sliders];
-      if (target === "desktop") {
-        next[index] = { ...next[index], selectedImage: uploadedUrl };
-      } else {
-        next[index] = { ...next[index], mobileImage: uploadedUrl };
-      }
-      setSliders(next);
+      setSliders((prev) => {
+        const next = [...prev];
+        if (!next[index]) return prev;
+        if (target === "desktop") {
+          next[index] = { ...next[index], selectedImage: uploadedUrl };
+        } else {
+          next[index] = { ...next[index], mobileImage: uploadedUrl };
+        }
+        return next;
+      });
       onToast(`Uploaded ${target} image successfully!`);
     } catch (err: any) {
       console.error("Upload error:", err);
@@ -642,17 +676,17 @@ export function HomeSliderManager({ products, onToast }: HomeSliderManagerProps)
                 {/* Expanded Detailed Asset & Copy Editing Panel */}
                 {isExpanded && (
                   <div className="border-t border-line/70 bg-neutral-50/50 dark:bg-neutral-900/40 p-5 space-y-6">
-                    {/* Dual Image Configuration: Desktop & Mobile Side by Side */}
+                    {/* Dual Image Configuration: Independent Desktop & Mobile Hero Images */}
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 p-4 rounded-lg border border-line bg-background">
                       {/* 1. Desktop Image Section */}
                       <div className="space-y-3">
                         <div className="flex items-center justify-between">
                           <label className="text-xs font-semibold uppercase tracking-wider flex items-center gap-1.5">
                             <Monitor size={14} className="text-accent" />
-                            <span>Desktop Banner Asset</span>
+                            <span>Desktop Banner Image</span>
                           </label>
                           <span className="text-[10px] text-muted font-mono bg-neutral-100 dark:bg-neutral-800 px-1.5 py-0.5 rounded">
-                            Recommended: ~1920 × 650 px (Widescreen)
+                            Recommended: ~1920 × 650 px (Landscape)
                           </span>
                         </div>
 
@@ -662,7 +696,7 @@ export function HomeSliderManager({ products, onToast }: HomeSliderManagerProps)
                             <Image src={slider.selectedImage} alt="Desktop Preview" fill className="object-cover" />
                           ) : (
                             <span className="text-xs text-muted flex items-center gap-1">
-                              <ImageIcon size={14} /> No image selected
+                              <ImageIcon size={14} /> No desktop image selected
                             </span>
                           )}
                           {uploadingState?.index === index && uploadingState?.target === "desktop" && (
@@ -690,16 +724,16 @@ export function HomeSliderManager({ products, onToast }: HomeSliderManagerProps)
                           <Input
                             placeholder="Or paste Desktop Image URL (e.g. /home_page_images/...)"
                             value={slider.selectedImage || ""}
-                            onChange={(e) => handleFieldChange(index, "selectedImage", e.target.value)}
+                            onChange={(e) => handleFieldChange(index, "selectedImage", e.target.value.trim() ? e.target.value : null)}
                             className="text-xs h-8 font-mono"
                           />
                         </div>
 
-                        {/* Pick from Product Gallery if available */}
+                        {/* Pick from Product Gallery if available (Desktop) */}
                         {productImages.length > 0 && (
                           <div className="pt-1">
                             <span className="text-[10px] uppercase font-semibold text-muted block mb-1">
-                              Or pick from product gallery:
+                              Or pick from product gallery (Desktop):
                             </span>
                             <div className="flex flex-wrap gap-1.5">
                               {productImages.map((img, imgIdx) => (
@@ -710,8 +744,33 @@ export function HomeSliderManager({ products, onToast }: HomeSliderManagerProps)
                                   className={`relative w-12 h-14 rounded overflow-hidden border transition ${
                                     slider.selectedImage === img ? "border-accent ring-2 ring-accent/30" : "border-line opacity-70 hover:opacity-100"
                                   }`}
+                                  title="Select as Desktop Image"
                                 >
                                   <Image src={img} alt="" fill className="object-cover" />
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Standard presets for custom banners (Desktop) */}
+                        {productImages.length === 0 && (
+                          <div className="pt-1">
+                            <span className="text-[10px] uppercase font-semibold text-muted block mb-1">
+                              Or pick standard brand preset (Desktop):
+                            </span>
+                            <div className="flex flex-wrap gap-1.5">
+                              {HERO_IMAGE_PRESETS.map((preset, pIdx) => (
+                                <button
+                                  key={pIdx}
+                                  type="button"
+                                  onClick={() => handleFieldChange(index, "selectedImage", preset.desktop)}
+                                  className={`relative w-16 h-9 rounded overflow-hidden border transition ${
+                                    slider.selectedImage === preset.desktop ? "border-accent ring-2 ring-accent/30" : "border-line opacity-70 hover:opacity-100"
+                                  }`}
+                                  title={`Select ${preset.name} Desktop`}
+                                >
+                                  <Image src={preset.desktop} alt={preset.name} fill className="object-cover" />
                                 </button>
                               ))}
                             </div>
@@ -724,11 +783,22 @@ export function HomeSliderManager({ products, onToast }: HomeSliderManagerProps)
                         <div className="flex items-center justify-between">
                           <label className="text-xs font-semibold uppercase tracking-wider flex items-center gap-1.5">
                             <Smartphone size={14} className="text-accent" />
-                            <span>Mobile Portrait Banner Asset</span>
+                            <span>Mobile Banner Image</span>
                           </label>
-                          <span className="text-[10px] text-muted font-mono bg-neutral-100 dark:bg-neutral-800 px-1.5 py-0.5 rounded">
-                            Recommended: ~750 × 1000 px (Portrait)
-                          </span>
+                          <div className="flex items-center gap-1.5">
+                            {slider.mobileImage ? (
+                              <span className="text-[10px] font-semibold text-emerald-800 dark:text-emerald-400 bg-emerald-100 dark:bg-emerald-950/40 px-1.5 py-0.5 rounded">
+                                ✓ Custom Mobile
+                              </span>
+                            ) : (
+                              <span className="text-[10px] text-amber-800 dark:text-amber-400 bg-amber-100 dark:bg-amber-950/40 px-1.5 py-0.5 rounded">
+                                Desktop Fallback
+                              </span>
+                            )}
+                            <span className="text-[10px] text-muted font-mono bg-neutral-100 dark:bg-neutral-800 px-1.5 py-0.5 rounded">
+                              ~750 × 1000 px
+                            </span>
+                          </div>
                         </div>
 
                         {/* Mobile Image Preview */}
@@ -769,9 +839,8 @@ export function HomeSliderManager({ products, onToast }: HomeSliderManagerProps)
                               <Button
                                 type="button"
                                 variant="outline"
-                                
                                 onClick={() => handleFieldChange(index, "mobileImage", null)}
-                                className="text-xs text-muted"
+                                className="text-xs text-muted hover:text-red-600"
                                 title="Reset to adapt desktop image automatically"
                               >
                                 Clear (Use Fallback)
@@ -781,13 +850,62 @@ export function HomeSliderManager({ products, onToast }: HomeSliderManagerProps)
                           <Input
                             placeholder="Or paste Mobile Image URL (leave blank to adapt desktop)"
                             value={slider.mobileImage || ""}
-                            onChange={(e) => handleFieldChange(index, "mobileImage", e.target.value)}
+                            onChange={(e) => handleFieldChange(index, "mobileImage", e.target.value.trim() ? e.target.value : null)}
                             className="text-xs h-8 font-mono"
                           />
-                          <p className="text-[11px] text-muted italic">
-                            * Note: If mobile image is not provided, the hero slider gracefully adapts the desktop asset with portrait focal point.
-                          </p>
                         </div>
+
+                        {/* Pick from Product Gallery if available (Mobile) */}
+                        {productImages.length > 0 && (
+                          <div className="pt-1">
+                            <span className="text-[10px] uppercase font-semibold text-muted block mb-1">
+                              Or pick from product gallery (Mobile):
+                            </span>
+                            <div className="flex flex-wrap gap-1.5">
+                              {productImages.map((img, imgIdx) => (
+                                <button
+                                  key={imgIdx}
+                                  type="button"
+                                  onClick={() => handleFieldChange(index, "mobileImage", img)}
+                                  className={`relative w-12 h-14 rounded overflow-hidden border transition ${
+                                    slider.mobileImage === img ? "border-accent ring-2 ring-accent/30" : "border-line opacity-70 hover:opacity-100"
+                                  }`}
+                                  title="Select as Mobile Image"
+                                >
+                                  <Image src={img} alt="" fill className="object-cover" />
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Standard presets for custom banners (Mobile) */}
+                        {productImages.length === 0 && (
+                          <div className="pt-1">
+                            <span className="text-[10px] uppercase font-semibold text-muted block mb-1">
+                              Or pick standard brand preset (Mobile):
+                            </span>
+                            <div className="flex flex-wrap gap-1.5">
+                              {HERO_IMAGE_PRESETS.map((preset, pIdx) => (
+                                <button
+                                  key={pIdx}
+                                  type="button"
+                                  onClick={() => handleFieldChange(index, "mobileImage", preset.mobile)}
+                                  className={`relative w-10 h-13 rounded overflow-hidden border transition ${
+                                    slider.mobileImage === preset.mobile ? "border-accent ring-2 ring-accent/30" : "border-line opacity-70 hover:opacity-100"
+                                  }`}
+                                  title={`Select ${preset.name} Mobile`}
+                                >
+                                  <Image src={preset.mobile} alt={preset.name} fill className="object-cover" />
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        <p className="text-[11px] text-muted italic">
+                          * Note: If mobile image is not provided, the hero slider automatically uses the desktop image as fallback.
+                        </p>
                       </div>
                     </div>
 

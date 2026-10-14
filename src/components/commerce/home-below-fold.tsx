@@ -26,22 +26,162 @@ const trustBadges = [
   [MessageCircle, "WhatsApp Support"],
 ] as const;
 
-export default function HomeBelowFold({ initialProducts }: { initialProducts: Product[] }) {
+export default function HomeBelowFold({
+  initialProducts,
+  bestSellerIds = [],
+}: {
+  initialProducts: Product[];
+  bestSellerIds?: string[];
+}) {
   const { priceTier } = useSelector((state: RootState) => state.commerce);
   const products = initialProducts;
 
+  // Filter catalog according to user-selected price tier
   const filteredProducts = products.filter((p) => {
     if (priceTier === "premium") return p.price >= 5000;
     if (priceTier === "simple") return p.price < 5000;
     return true;
   });
 
-  // Six cards fit the desktop six-column strip, keeping both collections on
-  // a single polished row instead of leaving a partial second line below.
-  const bestSellers = (getProductsByBadge(products, "Best Seller").length ? getProductsByBadge(products, "Best Seller") : products).slice(0, 6);
-  const celebrityEdit = (getProductsByBadge(products, "Celebrity").length ? getProductsByBadge(products, "Celebrity") : products.filter((p) => normalizeCategory(p.category) === "festive chiffon")).slice(0, 6);
-  const premiumNewArrivals = (getProductsByBadge(products, "New").length ? getProductsByBadge(products, "New") : products).slice(0, 4);
+  // Use the filtered catalog if sufficiently populated; otherwise fall back to full catalog
+  const catalogPool = filteredProducts.length >= 8 ? filteredProducts : products;
+
+  // Track assigned products to enforce diversity and eliminate unwanted duplication across sections
+  const assignedIds = new Set<string>();
+
+  function pickUnique(
+    pool: Product[],
+    predicate: (p: Product) => boolean,
+    count: number,
+    preferUnassigned = true
+  ): Product[] {
+    const matching = pool.filter(predicate);
+    if (!matching.length) return [];
+    if (!preferUnassigned) return matching.slice(0, count);
+
+    // Prioritize unassigned products first to maximize diversity across homepage sections
+    const sorted = [...matching].sort((a, b) => {
+      const aUsed = assignedIds.has(a.id) ? 1 : 0;
+      const bUsed = assignedIds.has(b.id) ? 1 : 0;
+      return aUsed - bUsed;
+    });
+
+    const chosen = sorted.slice(0, count);
+    chosen.forEach((p) => assignedIds.add(p.id));
+    return chosen;
+  }
+
+  // 1. BEST SELLERS: Authoritative ranking using completed orders, explicit badge, and verified popularity
+  const bestSellerIdSet = new Set(bestSellerIds);
+  const rankedBestSellers = [...catalogPool].sort((a, b) => {
+    const aOrder = bestSellerIdSet.has(a.id) ? 1 : 0;
+    const bOrder = bestSellerIdSet.has(b.id) ? 1 : 0;
+    if (aOrder !== bOrder) return bOrder - aOrder;
+
+    const aBadge = (a.badge?.toLowerCase() === "best seller" || a.badge?.toLowerCase() === "bestseller") ? 1 : 0;
+    const bBadge = (b.badge?.toLowerCase() === "best seller" || b.badge?.toLowerCase() === "bestseller") ? 1 : 0;
+    if (aBadge !== bBadge) return bBadge - aBadge;
+
+    const aScore = (a.reviews || 1) * (a.rating || 5);
+    const bScore = (b.reviews || 1) * (b.rating || 5);
+    if (aScore !== bScore) return bScore - aScore;
+
+    return (new Date(b.publishedAt || 0).getTime()) - (new Date(a.publishedAt || 0).getTime());
+  });
+  const bestSellers = rankedBestSellers.slice(0, 6);
+  bestSellers.forEach((p) => assignedIds.add(p.id));
+
+  // 2. CELEBRITY EDIT: High-end formal embroidered craftsmanship (raw silk, chiffon, organza, lawn embroidery)
+  const celebrityEdit = pickUnique(
+    catalogPool,
+    (p) => {
+      if (p.badge?.toLowerCase() === "celebrity") return true;
+      const cat = normalizeCategory(p.category);
+      const fabric = (p.fabric || "").toLowerCase();
+      return (
+        cat === "festive chiffon" ||
+        cat === "bridal & couture" ||
+        cat === "winter festive" ||
+        fabric.includes("chiffon") ||
+        fabric.includes("silk") ||
+        fabric.includes("organza") ||
+        fabric.includes("tilla") ||
+        fabric.includes("zari") ||
+        (fabric.includes("lawn") && (cat === "luxury lawn" || p.name.toLowerCase().includes("embroidery") || p.name.toLowerCase().includes("embroidered")))
+      );
+    },
+    6,
+    true
+  );
+
+  // 3. PREMIUM NEW ARRIVALS: Genuinely recent releases ordered by creation/publication date
+  const sortedNewPool = [...catalogPool].sort((a, b) => {
+    const aBadge = a.badge?.toLowerCase() === "new" ? 1 : 0;
+    const bBadge = b.badge?.toLowerCase() === "new" ? 1 : 0;
+    if (aBadge !== bBadge) return bBadge - aBadge;
+    return (new Date(b.publishedAt || 0).getTime()) - (new Date(a.publishedAt || 0).getTime());
+  });
+  const premiumNewArrivals = pickUnique(sortedNewPool, () => true, 4, true);
+
+  // 4. THE GRACE EDIT: Formal festive couture curation (paired with Festive Formals banner)
+  const graceEditProducts = pickUnique(
+    catalogPool,
+    (p) => {
+      const cat = normalizeCategory(p.category);
+      const fabric = (p.fabric || "").toLowerCase();
+      return (
+        cat === "festive chiffon" ||
+        cat === "bridal & couture" ||
+        cat === "luxury lawn" ||
+        fabric.includes("chiffon") ||
+        fabric.includes("silk") ||
+        fabric.includes("linen") ||
+        p.name.toLowerCase().includes("embroidered") ||
+        p.name.toLowerCase().includes("embroidery")
+      );
+    },
+    4,
+    true
+  );
+
+  // 5. MADE TO BE REMEMBERED: Lightweight printed lawn and garden pastel florals (paired with The Garden Edit banner)
+  const gardenEditProducts = pickUnique(
+    catalogPool,
+    (p) => {
+      const cat = normalizeCategory(p.category);
+      const fabric = (p.fabric || "").toLowerCase();
+      return (
+        cat === "printed lawn" ||
+        cat === "everyday essentials" ||
+        cat === "daily/basic wear" ||
+        fabric.includes("lawn") ||
+        fabric.includes("cotton") ||
+        fabric.includes("cambric")
+      );
+    },
+    3,
+    true
+  );
+
+  // 6. GALLERY (FOLLOW THE ATELIER): Distinct, high-quality product images from across the wider collection
+  const galleryProducts = pickUnique(
+    catalogPool,
+    (p) => Array.isArray(p.images) && p.images.length > 0 && !!p.images[0],
+    6,
+    true
+  );
+
+  // Distinct categories for the 4-card collection navigation
   const collectionCategories = [...new Set(products.map((product) => product.category))].slice(0, 4);
+
+  // Find authoritative imagery for collection category cards from products matching that exact category
+  const getCategoryCardImage = (cat: string) => {
+    const norm = normalizeCategory(cat);
+    const match = products.find(
+      (p) => normalizeCategory(p.category) === norm && Array.isArray(p.images) && p.images.length > 0 && !!p.images[0] && !p.images[0].startsWith("data:")
+    );
+    return match?.images?.[0] || "/home_page_images/banner_luxury_lawn.webp";
+  };
 
   const luxuryLawnProduct = products.find((p) => normalizeCategory(p.category) === "luxury lawn" && p.images?.length > 0) || products[0];
   const luxuryLawnImage = luxuryLawnProduct?.images?.find((img) => img && !img.startsWith("data:")) || luxuryLawnProduct?.images?.[0] || "/home_page_images/banner_luxury_lawn.webp";
@@ -142,7 +282,7 @@ export default function HomeBelowFold({ initialProducts }: { initialProducts: Pr
           text="Explore soft silhouettes, premium fabrics, and delicate detailing designed for modern women and girls who love refined fashion."
         />
         <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4 lg:gap-8">
-          {filteredProducts.slice(0, 4).map((p) => (
+          {graceEditProducts.map((p) => (
             <ProductCard key={p.id} product={p} />
           ))}
         </div>
@@ -153,7 +293,7 @@ export default function HomeBelowFold({ initialProducts }: { initialProducts: Pr
           <FadeIn key={cat} delay={i * 0.08}>
             <Link href={`/shop?category=${encodeURIComponent(cat)}`} className="lux-sheen group relative block min-h-80 overflow-hidden rounded-3xl bg-neutral-100 shadow-sm">
               <Image
-                src={(filteredProducts[i % filteredProducts.length] || products[0]).images[0]}
+                src={getCategoryCardImage(cat)}
                 alt={`${cat} suits for women by Sawera Collection`}
                 fill
                 sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 300px"
@@ -216,7 +356,7 @@ export default function HomeBelowFold({ initialProducts }: { initialProducts: Pr
       <FadeIn className="container-lux py-16">
         <SectionHeading eyebrow="New Arrivals" title="Made to Be Remembered" />
         <div className="grid grid-cols-2 gap-x-4 gap-y-8 md:grid-cols-3 lg:gap-8">
-          {(filteredProducts.length >= 3 ? filteredProducts.slice(1, 4) : filteredProducts).map((p) => (
+          {gardenEditProducts.map((p) => (
             <ProductCard key={p.id} product={p} />
           ))}
         </div>
@@ -295,7 +435,7 @@ export default function HomeBelowFold({ initialProducts }: { initialProducts: Pr
       <FadeIn className="container-lux py-16">
         <SectionHeading eyebrow="Gallery" title="Follow the Atelier" />
         <div className="grid grid-cols-2 gap-2 md:grid-cols-6">
-          {(filteredProducts.length >= 6 ? filteredProducts.slice(0, 6) : products.slice(0, 6)).map((p, i) => (
+          {galleryProducts.map((p, i) => (
             <motion.div
               key={p.id}
               initial={{ opacity: 0, scale: 0.92 }}

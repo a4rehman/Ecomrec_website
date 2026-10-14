@@ -3,7 +3,8 @@
  *
  * Templates:
  *  1. buildOrderConfirmationTemplate    — Customer confirmation (from order@saweracollection.com)
- *  2. buildAdminOrderNotificationTemplate — Owner alert (to raowaqar127@gmail.com)
+ *  2. buildAdminOrderNotificationTemplate — Owner new order alert (to raowaqar127@gmail.com)
+ *  2b. buildAdminOrderStatusUpdateTemplate — Owner status update alert (to raowaqar127@gmail.com)
  *  3. buildContactNotificationTemplate  — Support inquiry (from support@saweracollection.com)
  *  4. buildSessionSummaryTemplate       — Visitor analytics (to raowaqar127@gmail.com)
  *  5. buildImportantEventAlertTemplate  — Real-time event alerts (to raowaqar127@gmail.com)
@@ -70,6 +71,18 @@ const BRAND_FOOTER = `
 `;
 
 function buildItemsTable(items: OrderItemSummary[]): string {
+  if (!items || items.length === 0) {
+    return `
+      <table style="width:100%;border-collapse:collapse;margin-bottom:12px;">
+        <tbody>
+          <tr>
+            <td style="padding:14px;text-align:center;color:#64748b;font-size:13px;font-style:italic;background:#fafafa;border:1px dashed #cbd5e1;border-radius:6px;">
+              Order items on file (see order total below)
+            </td>
+          </tr>
+        </tbody>
+      </table>`;
+  }
   const rows = items
     .map((item) => {
       const variant = [item.color, item.size].filter(Boolean).join(" / ");
@@ -255,6 +268,170 @@ export function buildOrderConfirmationTemplate(params: {
 }
 
 // ---------------------------------------------------------------------------
+
+export function getAdminStatusActionWord(status?: string): string {
+  if (!status) return "PROCESSING";
+  const s = status.trim().toLowerCase();
+  if (s === "return" || s === "returned") return "RETURNED";
+  if (s === "cancel" || s === "cancelled" || s === "canceled") return "CANCELLED";
+  if (s === "ship" || s === "shipped") return "SHIPPED";
+  if (s === "deliver" || s === "delivered") return "DELIVERED";
+  if (s === "process" || s === "processing") return "PROCESSING";
+  if (s === "replace" || s === "replacement") return "REPLACEMENT";
+  return status.trim().toUpperCase();
+}
+
+/**
+ * 2b. Admin / Owner Order Status Update Email (to raowaqar127@gmail.com)
+ *     Dispatched whenever an existing order's status changes (Processing, Shipped, Delivered, Cancelled, Returned, etc.)
+ */
+export function buildAdminOrderStatusUpdateTemplate(params: {
+  orderId: string;
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string;
+  shippingAddress: string;
+  city?: string;
+  zip?: string;
+  paymentMethod?: string;
+  items: OrderItemSummary[];
+  subtotal: number;
+  discountAmount?: number;
+  couponCode?: string;
+  totalAmount: number;
+  dateTime: string;
+  status: OrderActionType | string;
+}): { subject: string; html: string } {
+  const actionWord = getAdminStatusActionWord(params.status);
+  const subject = `ORDER ${actionWord} #${params.orderId} — Rs. ${params.totalAmount.toLocaleString("en-PK")} — Sawera Collection`;
+  const fullAddress = [params.shippingAddress, params.city, params.zip].filter(Boolean).join(", ") || "Not provided";
+  const paymentDisplay = params.paymentMethod
+    ? params.paymentMethod.toLowerCase().includes("cod") || params.paymentMethod.toLowerCase().includes("cash")
+      ? "Cash on Delivery (COD)"
+      : params.paymentMethod
+    : "Cash on Delivery (COD)";
+  const adminOrderUrl = "https://www.saweracollection.com/admin";
+
+  const statusLower = (params.status || "").toLowerCase();
+  let bannerBg = "#fef3c7";
+  let bannerBorder = "#d97706";
+  let bannerText = "#b45309";
+  let bannerIcon = "⏳";
+
+  if (statusLower.includes("cancel") || statusLower.includes("return")) {
+    bannerBg = "#fee2e2";
+    bannerBorder = "#ef4444";
+    bannerText = "#b91c1c";
+    bannerIcon = statusLower.includes("return") ? "↩️" : "❌";
+  } else if (statusLower.includes("ship")) {
+    bannerBg = "#e0f2fe";
+    bannerBorder = "#0284c7";
+    bannerText = "#0369a1";
+    bannerIcon = "🚚";
+  } else if (statusLower.includes("deliver")) {
+    bannerBg = "#dcfce7";
+    bannerBorder = "#16a34a";
+    bannerText = "#15803d";
+    bannerIcon = "✅";
+  } else if (statusLower.includes("replace")) {
+    bannerBg = "#f3e8ff";
+    bannerBorder = "#a855f7";
+    bannerText = "#7e22ce";
+    bannerIcon = "🔄";
+  }
+
+  const discountRow =
+    params.discountAmount && params.discountAmount > 0
+      ? `<tr>
+          <td style="padding:6px 12px;border:1px solid #e2e8f0;color:#64748b;font-size:13px;">Discount${params.couponCode ? ` (${params.couponCode})` : ""}:</td>
+          <td style="padding:6px 12px;border:1px solid #e2e8f0;font-weight:600;color:#16a34a;font-size:13px;">- Rs. ${params.discountAmount.toLocaleString("en-PK")}</td>
+         </tr>`
+      : "";
+
+  const html = `
+    <div style="font-family:'Segoe UI',Arial,sans-serif;color:#1e293b;max-width:640px;margin:0 auto;padding:24px 20px;border:1px solid #e2e8f0;border-radius:12px;background:#ffffff;">
+      ${BRAND_HEADER}
+
+      <!-- Status Alert Banner -->
+      <div style="background:${bannerBg};border-left:5px solid ${bannerBorder};padding:14px 20px;border-radius:6px;margin-bottom:20px;">
+        <h2 style="margin:0;font-family:Georgia,serif;font-size:20px;color:${bannerText};">
+          ${bannerIcon} Order Status Updated: ${actionWord}
+        </h2>
+        <p style="margin:4px 0 0 0;font-size:13px;color:#475569;">
+          Order <strong>#${params.orderId}</strong> status has been updated to <strong>${params.status}</strong> on ${params.dateTime}
+        </p>
+      </div>
+
+      <!-- Customer Details -->
+      <h4 style="margin:0 0 10px 0;font-size:12px;text-transform:uppercase;letter-spacing:1px;color:${BRAND_COLOR};">Customer Details</h4>
+      <table style="width:100%;border-collapse:collapse;margin-bottom:18px;">
+        <tr>
+          <td style="padding:6px 12px;border:1px solid #e2e8f0;color:#64748b;font-size:13px;width:35%;">Name:</td>
+          <td style="padding:6px 12px;border:1px solid #e2e8f0;font-weight:600;font-size:13px;">${params.customerName || "Customer"}</td>
+        </tr>
+        <tr style="background:#f8fafc;">
+          <td style="padding:6px 12px;border:1px solid #e2e8f0;color:#64748b;font-size:13px;">Email:</td>
+          <td style="padding:6px 12px;border:1px solid #e2e8f0;font-size:13px;">
+            ${params.customerEmail ? `<a href="mailto:${params.customerEmail}" style="color:${BRAND_COLOR};">${params.customerEmail}</a>` : "Not provided"}
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:6px 12px;border:1px solid #e2e8f0;color:#64748b;font-size:13px;">Phone / WhatsApp:</td>
+          <td style="padding:6px 12px;border:1px solid #e2e8f0;font-weight:600;font-size:13px;">
+            ${params.customerPhone ? `<a href="https://wa.me/${params.customerPhone.replace(/\D/g, "")}" style="color:#16a34a;">${params.customerPhone}</a>` : "Not provided"}
+          </td>
+        </tr>
+        <tr style="background:#f8fafc;">
+          <td style="padding:6px 12px;border:1px solid #e2e8f0;color:#64748b;font-size:13px;">Shipping Address:</td>
+          <td style="padding:6px 12px;border:1px solid #e2e8f0;font-size:13px;">${fullAddress}</td>
+        </tr>
+        <tr>
+          <td style="padding:6px 12px;border:1px solid #e2e8f0;color:#64748b;font-size:13px;">Payment Method:</td>
+          <td style="padding:6px 12px;border:1px solid #e2e8f0;font-weight:600;font-size:13px;color:${BRAND_COLOR};">${paymentDisplay}</td>
+        </tr>
+        <tr style="background:#f8fafc;">
+          <td style="padding:6px 12px;border:1px solid #e2e8f0;color:#64748b;font-size:13px;">Current Status:</td>
+          <td style="padding:6px 12px;border:1px solid #e2e8f0;font-weight:700;font-size:13px;color:${bannerText};">${params.status}</td>
+        </tr>
+      </table>
+
+      <!-- Order Items -->
+      <h4 style="margin:0 0 10px 0;font-size:12px;text-transform:uppercase;letter-spacing:1px;color:${BRAND_COLOR};">Ordered Products</h4>
+      ${buildItemsTable(params.items)}
+
+      <!-- Totals -->
+      <table style="width:100%;border-collapse:collapse;margin:16px 0 20px 0;">
+        <tr>
+          <td style="padding:6px 12px;border:1px solid #e2e8f0;color:#64748b;font-size:13px;">Subtotal:</td>
+          <td style="padding:6px 12px;border:1px solid #e2e8f0;font-size:13px;text-align:right;">Rs. ${params.subtotal.toLocaleString("en-PK")}</td>
+        </tr>
+        ${discountRow}
+        <tr>
+          <td style="padding:6px 12px;border:1px solid #e2e8f0;color:#64748b;font-size:13px;">Shipping:</td>
+          <td style="padding:6px 12px;border:1px solid #e2e8f0;font-size:13px;text-align:right;color:#16a34a;font-weight:600;">FREE</td>
+        </tr>
+        <tr style="background:#fdf8f7;">
+          <td style="padding:10px 12px;border:2px solid #1a1a1a;font-weight:700;font-size:15px;">ORIGINAL ORDER TOTAL:</td>
+          <td style="padding:10px 12px;border:2px solid #1a1a1a;font-weight:bold;font-size:18px;color:${BRAND_COLOR};text-align:right;">Rs. ${params.totalAmount.toLocaleString("en-PK")}</td>
+        </tr>
+      </table>
+
+      <!-- Admin CTA -->
+      <div style="text-align:center;margin-bottom:20px;">
+        <a href="${adminOrderUrl}" style="display:inline-block;background:${BRAND_COLOR};color:#fff;padding:12px 32px;border-radius:6px;text-decoration:none;font-weight:600;font-size:13px;letter-spacing:1px;">
+          View in Admin Panel
+        </a>
+      </div>
+
+      <p style="margin:0;font-size:11px;color:#94a3b8;text-align:center;">
+        Sawera Collection &bull; Order Management System &bull; ${params.dateTime}
+      </p>
+    </div>
+  `;
+
+  return { subject, html };
+}
+
 // 2. Admin / Owner Order Notification Email (to raowaqar127@gmail.com)
 // ---------------------------------------------------------------------------
 
@@ -273,8 +450,13 @@ export function buildAdminOrderNotificationTemplate(params: {
   couponCode?: string;
   totalAmount: number;
   dateTime: string;
-  status: OrderActionType;
+  status: OrderActionType | string;
 }): { subject: string; html: string } {
+  // Safety guard: if called for an existing order status update, route to status update template!
+  if (params.status && params.status !== "Placed") {
+    return buildAdminOrderStatusUpdateTemplate(params);
+  }
+
   const subject = `🛒 NEW ORDER #${params.orderId} — Rs. ${params.totalAmount.toLocaleString("en-PK")} — Sawera Collection`;
   const fullAddress = [params.shippingAddress, params.city, params.zip].filter(Boolean).join(", ");
   const paymentDisplay = params.paymentMethod || "COD";
