@@ -18,9 +18,11 @@ const MARQUEE_TEXT =
 export function HomeContent({
   initialProducts,
   heroSlides,
+  bestSellerIds,
 }: {
   initialProducts: Product[];
   heroSlides?: BannerSlide[];
+  bestSellerIds?: string[];
 }) {
   const { priceTier } = useSelector((state: RootState) => state.commerce);
   const filteredProducts = initialProducts.filter((product) => {
@@ -39,7 +41,7 @@ export function HomeContent({
       ])) }} />
       <HeroSlider slides={heroSlides} products={sliderProducts} />
       <div className="overflow-hidden border-y border-line bg-foreground py-4"><div className="flex animate-[marquee_28s_linear_infinite] whitespace-nowrap">{[0, 1].map((index) => <span key={index} className="tracked-luxury shrink-0 pr-8 text-xs">{MARQUEE_TEXT}</span>)}</div></div>
-      <HomeBelowFold initialProducts={initialProducts} />
+      <HomeBelowFold initialProducts={initialProducts} bestSellerIds={bestSellerIds} />
     </>
   );
 }

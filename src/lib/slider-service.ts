@@ -80,16 +80,28 @@ export function parseSlideDescription(raw: string | null | undefined): {
   }
 
   const trimmed = raw.trim();
-  if (trimmed.startsWith('{"__v":') || trimmed.startsWith('{"desc":')) {
+  if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
     try {
       const parsed = JSON.parse(trimmed);
-      return {
-        description: parsed.desc || parsed.description || null,
-        mobileImage: parsed.mobileImage || null,
-        ctaUrl: parsed.ctaUrl || null,
-      };
+      if (parsed && typeof parsed === "object") {
+        const desc = typeof (parsed.desc ?? parsed.description) === "string" 
+          ? (parsed.desc ?? parsed.description).trim() 
+          : null;
+        const mobile = typeof parsed.mobileImage === "string" 
+          ? parsed.mobileImage.trim() 
+          : null;
+        const cta = typeof parsed.ctaUrl === "string" 
+          ? parsed.ctaUrl.trim() 
+          : null;
+
+        return {
+          description: desc || null,
+          mobileImage: mobile || null,
+          ctaUrl: cta || null,
+        };
+      }
     } catch {
-      // Fallback to literal string
+      // Fallback to literal string if JSON parse fails
     }
   }
 
@@ -158,12 +170,10 @@ async function queryHomepageSlides(): Promise<BannerSlide[]> {
 
         let chosenImage = entry.selectedImage?.trim();
 
-        // If linked to a product, validate and resolve image if not explicitly set
-        if (product) {
+        // If no desktop image was explicitly set, fall back to product image if available
+        if (!chosenImage && product) {
           const productImages = parseImages(product.images);
-          if (!chosenImage || !productImages.includes(chosenImage)) {
-            chosenImage = productImages.find((img) => img && !img.startsWith("data:")) || chosenImage || productImages[0];
-          }
+          chosenImage = productImages.find((img) => img && !img.startsWith("data:")) || productImages[0];
         }
 
         // Avoid empty or data URI images in hero LCP

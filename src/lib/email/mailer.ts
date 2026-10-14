@@ -1,3 +1,4 @@
+export type { OrderItemSummary } from "./templates";
 import nodemailer, { type Transporter } from "nodemailer";
 import {
   buildOrderConfirmationTemplate,

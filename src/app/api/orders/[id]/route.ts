@@ -43,12 +43,12 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       quantity: item.qty,
       size: item.size || undefined,
       color: item.color || undefined,
-      unitPrice: item.unitPrice,
-      lineTotal: item.unitPrice * item.qty,
+      unitPrice: (item.unitPrice ?? 0),
+      lineTotal: (item.unitPrice ?? 0) * item.qty,
     }));
 
     const calculatedSubtotal = orderItems.reduce(
-      (sum, item) => sum + (item.lineTotal || (item.unitPrice * item.quantity)),
+      (sum, item) => sum + (item.lineTotal || ((item.unitPrice ?? 0) * item.quantity)),
       0
     );
 
@@ -95,12 +95,12 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
         quantity: item.qty,
         size: item.size || undefined,
         color: item.color || undefined,
-        unitPrice: item.unitPrice,
-        lineTotal: item.unitPrice * item.qty,
+        unitPrice: (item.unitPrice ?? 0),
+        lineTotal: (item.unitPrice ?? 0) * item.qty,
       }));
 
       const calculatedSubtotal = orderItems.reduce(
-        (sum, item) => sum + (item.lineTotal || (item.unitPrice * item.quantity)),
+        (sum, item) => sum + (item.lineTotal || ((item.unitPrice ?? 0) * item.quantity)),
         0
       );
 

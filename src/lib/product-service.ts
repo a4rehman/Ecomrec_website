@@ -121,6 +121,32 @@ export async function listProducts(includeUnpublished = false, bypassCache = fal
   return cachedPublishedProducts();
 }
 
+export async function getBestSellerProductIds(): Promise<string[]> {
+  if (!process.env.DATABASE_URL) {
+    return [];
+  }
+  try {
+    const items = await prisma.orderItem.groupBy({
+      by: ["productId"],
+      _sum: { qty: true },
+      orderBy: { _sum: { qty: "desc" } },
+      take: 20,
+    });
+    return items.map((i) => i.productId).filter(Boolean);
+  } catch (error) {
+    console.warn("[product-service] Order-based bestseller query fallback:", error instanceof Error ? error.message : String(error));
+    return [];
+  }
+}
+
+export const getCachedBestSellerProductIds = unstable_cache(
+  async () => {
+    return getBestSellerProductIds();
+  },
+  ["bestseller-product-ids-v1"],
+  { revalidate: 300, tags: ["orders", "products"] },
+);
+
 export async function findProduct(identifier: string, includeInactive = false): Promise<Product | null> {
   if (!process.env.DATABASE_URL) {
     throw new Error("DATABASE_URL environment variable is not set.");
