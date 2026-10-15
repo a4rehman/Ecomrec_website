@@ -11,6 +11,10 @@ import { MetaPixel } from "@/components/layout/meta-pixel";
 import { ElevenLabsAgent } from "@/components/layout/elevenlabs-agent";
 import { AnalyticsScripts } from "@/components/layout/analytics-scripts";
 import { GoogleCustomerReviewsBadge } from "@/components/layout/google-customer-reviews-badge";
+import {
+  GoogleTagManagerScript,
+  GoogleTagManagerNoScript,
+} from "@/components/layout/google-tag-manager";
 import { organizationSchema, websiteSchema } from "@/lib/seo";
 
 const sans = Poppins({
@@ -84,7 +88,11 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" suppressHydrationWarning>
+      {/* GTM head script � loaded before interactive so dataLayer is ready */}
+      <GoogleTagManagerScript />
       <body className={`${sans.variable} ${serif.variable} antialiased`}>
+        {/* GTM noscript fallback � must be first child of <body> */}
+        <GoogleTagManagerNoScript />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationSchema) }}
