@@ -53,6 +53,9 @@ function normalizeProductName(name: string): string {
 }
 
 export function toProduct(product: DbProduct): Product {
+  const tags = stringList(product.tags);
+  const isSaleBadgeHidden = tags.includes("hide-sale-badge") || tags.includes("no-sale-badge");
+
   return {
     id: product.id, slug: product.slug, name: normalizeProductName(product.name), category: product.category,
     brand: "Sawera Collection", price: Number(product.price),
@@ -65,7 +68,8 @@ export function toProduct(product: DbProduct): Product {
     isActive: product.isActive,
     publishedAt: product.publishedAt?.toISOString(),
     sku: product.sku ?? undefined,
-    tags: stringList(product.tags),
+    tags,
+    showSaleBadge: !isSaleBadgeHidden,
   };
 }
 
@@ -74,6 +78,15 @@ export function productWriteData(input: Omit<Product, "id">): Prisma.ProductUnch
     .filter(isValidImageUrl)
     .map((img) => img.trim());
   const finalImages = sanitizedImages.length > 0 ? sanitizedImages : ["/images/hero_lawn.png"];
+
+  let finalTags = Array.isArray(input.tags) ? [...input.tags] : [];
+  if (input.showSaleBadge === false) {
+    if (!finalTags.includes("hide-sale-badge")) {
+      finalTags.push("hide-sale-badge");
+    }
+  } else if (input.showSaleBadge === true) {
+    finalTags = finalTags.filter((t) => t !== "hide-sale-badge" && t !== "no-sale-badge");
+  }
 
   return {
     slug: input.slug, name: input.name.trim(), category: input.category, brand: input.brand,
@@ -84,7 +97,7 @@ export function productWriteData(input: Omit<Product, "id">): Prisma.ProductUnch
     stock: input.stock, salePrice: input.salePrice ?? null, saleEnd: input.saleEnd ?? null,
     status: input.status || "published", isActive: input.isActive ?? true,
     publishedAt: input.status === "draft" ? null : input.publishedAt ? new Date(input.publishedAt) : new Date(),
-    sku: input.sku?.trim() || null, tags: input.tags?.length ? JSON.stringify(input.tags) : null,
+    sku: input.sku?.trim() || null, tags: finalTags.length ? JSON.stringify(finalTags) : null,
   };
 }
 

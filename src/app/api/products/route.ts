@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath, revalidateTag } from "next/cache";
 import type { Product } from "@/data/products";
 import { listProducts, normalizeCategory, productWriteData, safeDatabaseMessage, toProduct } from "@/lib/product-service";
+import { getProductPricing } from "@/lib/pricing";
 import { requireAdminSession } from "@/lib/admin-session";
 import { prisma } from "@/lib/db";
 
@@ -36,7 +37,14 @@ export async function GET(request: NextRequest) {
     const filtered = normCat !== "all"
       ? (normCat === "trending"
           ? products.filter((item) => item.rating >= 4.8 || item.badge === "Bestseller")
-          : products.filter((item) => normalizeCategory(item.category) === normCat))
+          : (normCat === "sale"
+              ? products.filter((item) =>
+                  getProductPricing(item).isOnSale ||
+                  item.badge?.toLowerCase() === "sale" ||
+                  (Array.isArray(item.tags) && item.tags.some((t) => t.toLowerCase() === "sale")) ||
+                  normalizeCategory(item.category) === "sale"
+                )
+              : products.filter((item) => normalizeCategory(item.category) === normCat)))
       : products;
     // The Hostinger database is geographically distant from some Vercel
     // regions. Cache public catalog reads at the edge so customers never wait
@@ -75,6 +83,8 @@ export async function POST(request: NextRequest) {
       status: body.status === "draft" ? "draft" : "published",
       isActive: body.isActive ?? true,
       publishedAt: body.publishedAt,
+      tags: Array.isArray(body.tags) ? body.tags : undefined,
+      showSaleBadge: body.showSaleBadge,
     };
     const created = await prisma.product.create({ data: productWriteData(productInput) });
     revalidateTag("products");

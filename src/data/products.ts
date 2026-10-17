@@ -22,6 +22,7 @@ export type Product = {
   publishedAt?: string;
   sku?: string;
   tags?: string[];
+  showSaleBadge?: boolean;
   heroObjectPositionDesktop?: string;
   heroObjectPositionTablet?: string;
   heroObjectPositionMobile?: string;

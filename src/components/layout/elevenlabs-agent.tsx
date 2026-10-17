@@ -15,12 +15,14 @@ const AGENT_ID =
 export function ElevenLabsAgent() {
   const [isOpen, setIsOpen] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
+  const [shouldLoadScript, setShouldLoadScript] = useState(false);
   const pathname = usePathname();
   const { cartDrawerOpen } = useSelector((s: RootState) => s.commerce);
 
   const isCheckout = pathname === "/checkout";
 
   const handleOpen = () => {
+    setShouldLoadScript(true);
     setIsOpen(true);
     trackChatbot("OPEN");
   };
@@ -28,6 +30,12 @@ export function ElevenLabsAgent() {
   const handleClose = () => {
     setIsOpen(false);
     trackChatbot("CLOSE");
+  };
+
+  const handleTriggerHover = () => {
+    setIsHovered(true);
+    // Preload script on intent so it is ready before click
+    setShouldLoadScript(true);
   };
 
   // Automatically minimize chatbot when Cart Drawer opens
@@ -47,13 +55,15 @@ export function ElevenLabsAgent() {
 
   return (
     <>
-      {/* Load ElevenLabs widget embed script lazily */}
-      <Script
-        id="elevenlabs-convai-script"
-        src="https://unpkg.com/@elevenlabs/convai-widget-embed"
-        strategy="lazyOnload"
-        type="text/javascript"
-      />
+      {/* Load ElevenLabs widget embed script on demand to save 455KB bundle on initial load */}
+      {shouldLoadScript && (
+        <Script
+          id="elevenlabs-convai-script"
+          src="https://unpkg.com/@elevenlabs/convai-widget-embed"
+          strategy="afterInteractive"
+          type="text/javascript"
+        />
+      )}
 
       {/* When cart drawer is open, hide or push down floating trigger to ensure 100% cart priority */}
       <aside
@@ -145,8 +155,9 @@ export function ElevenLabsAgent() {
             <button
               type="button"
               onClick={handleOpen}
-              onMouseEnter={() => setIsHovered(true)}
+              onMouseEnter={handleTriggerHover}
               onMouseLeave={() => setIsHovered(false)}
+              onFocus={() => setShouldLoadScript(true)}
               className="group relative flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-full bg-accent text-white shadow-xl ring-2 ring-background transition-all duration-300 hover:scale-105 hover:bg-foreground active:scale-95 focus-ring"
               aria-label="Open Sawera AI Assistant"
             >

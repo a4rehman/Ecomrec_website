@@ -192,4 +192,28 @@ model SessionEvent {
   @@map("session_events")
 }
 
+model EmailLog {
+  id               String   @id @default(uuid())
+  orderId          String?
+  customerName     String?
+  recipient        String
+  emailType        String
+  subject          String
+  status           String   @default("Sent")
+  provider         String   @default("Hostinger SMTP")
+  messageId        String?
+  providerResponse String?  @db.Text
+  errorMessage     String?  @db.Text
+  metadata         String?  @db.Text
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([orderId])
+  @@index([recipient])
+  @@index([emailType])
+  @@index([status])
+  @@index([createdAt])
+  @@map("email_logs")
+}
+
 

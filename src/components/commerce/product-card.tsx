@@ -7,6 +7,7 @@ import { CountdownTimer } from "@/components/ui/CountdownTimer";
 import { motion } from "framer-motion";
 import { Product } from "@/data/products";
 import { formatPrice } from "@/lib/utils";
+import { getProductPricing } from "@/lib/pricing";
 import { productImageAlt } from "@/lib/seo";
 import { useDispatch, useSelector } from "react-redux";
 import { addToCart, RootState, toggleWishlist, openCartDrawer } from "@/store/store";
@@ -17,6 +18,7 @@ export function ProductCard({ product }: { product: Product }) {
   const wished = useSelector((s: RootState) => s.commerce.wishlist.includes(product.id));
   const primaryImage = product.images?.[0] || "/images/hero_lawn.png";
   const nextImage = product.images?.[1];
+  const pricing = getProductPricing(product);
 
   const addProduct = (e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
@@ -28,7 +30,7 @@ export function ProductCard({ product }: { product: Product }) {
       id: product.id,
       name: product.name,
       image: primaryImage,
-      price: product.price,
+      price: pricing.salePrice,
       size: chosenSize,
       color: chosenColor,
     });
@@ -43,7 +45,7 @@ export function ProductCard({ product }: { product: Product }) {
             src={primaryImage}
             alt={productImageAlt(product)}
             fill
-            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 280px"
+            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, (max-width: 1280px) 25vw, 320px"
             quality={80}
             loading="lazy"
             onError={(e) => {
@@ -57,7 +59,7 @@ export function ProductCard({ product }: { product: Product }) {
                 src={nextImage}
                 alt={`${product.name} alternate view`}
                 fill
-                sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 280px"
+                sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, (max-width: 1280px) 25vw, 320px"
                 quality={80}
                 loading="lazy"
                 onError={(e) => {
@@ -71,22 +73,42 @@ export function ProductCard({ product }: { product: Product }) {
             </>
           )}
         </Link>
-        {product.badge && <span className="absolute left-2.5 top-2.5 sm:left-3 sm:top-3 bg-background/92 px-2.5 py-1 text-[8px] sm:text-[9px] font-semibold uppercase tracking-[.18em] shadow-sm">{product.badge}</span>}
-        <button className="focus-ring absolute right-2.5 top-2.5 sm:right-3 sm:top-3 grid h-8 w-8 sm:h-10 sm:w-10 place-items-center rounded-full bg-background/92 shadow-sm transition hover:bg-foreground hover:text-background" onClick={() => dispatch(toggleWishlist(product.id))} aria-label={wished ? `Remove ${product.name} from wishlist` : `Add ${product.name} to wishlist`}><Heart size={16} className="sm:size-[18px]" strokeWidth={1.6} fill={wished ? "currentColor" : "none"} /></button>
-        <button className="focus-ring absolute inset-x-3 bottom-3 hidden min-h-11 items-center justify-center gap-2 bg-background/94 px-4 text-[10px] font-semibold uppercase tracking-[.16em] shadow-sm transition hover:bg-foreground hover:text-background md:flex" onClick={addProduct} aria-label={`Add ${product.name} to cart`}><ShoppingBag size={16} strokeWidth={1.6} /> Add to bag</button>
+
+        {/* Top-Left: Red Discount Percentage Badge & Secondary Ribbon Badge */}
+        <div className="absolute left-2.5 top-2.5 sm:left-3 sm:top-3 z-10 flex flex-col items-start gap-1 pointer-events-none">
+          {pricing.showBadge && (
+            <span className="bg-[#b91c1c] text-white px-2 py-0.5 sm:px-2.5 sm:py-1 text-[9px] sm:text-[10px] font-bold tracking-wider uppercase rounded-[2px] shadow-sm">
+              {pricing.discountPercent}% OFF
+            </span>
+          )}
+          {product.badge && product.badge.toLowerCase() !== "sale" && !product.badge.includes("%") && (
+            <span className="bg-background/95 text-foreground px-2 py-0.5 sm:px-2.5 sm:py-1 text-[8px] sm:text-[9px] font-semibold uppercase tracking-[.18em] shadow-sm rounded-[2px]">
+              {product.badge}
+            </span>
+          )}
+        </div>
+
+        <button className="focus-ring absolute right-2.5 top-2.5 sm:right-3 sm:top-3 grid h-8 w-8 sm:h-10 sm:w-10 place-items-center rounded-full bg-background/92 shadow-sm transition hover:bg-foreground hover:text-background z-10" onClick={() => dispatch(toggleWishlist(product.id))} aria-label={wished ? `Remove ${product.name} from wishlist` : `Add ${product.name} to wishlist`}><Heart size={16} className="sm:size-[18px]" strokeWidth={1.6} fill={wished ? "currentColor" : "none"} /></button>
+        <button className="focus-ring absolute inset-x-3 bottom-3 hidden min-h-11 items-center justify-center gap-2 bg-background/94 px-4 text-[10px] font-semibold uppercase tracking-[.16em] shadow-sm transition hover:bg-foreground hover:text-background md:flex z-10" onClick={addProduct} aria-label={`Add ${product.name} to cart`}><ShoppingBag size={16} strokeWidth={1.6} /> Add to bag</button>
       </div>
       <div className="flex items-start justify-between gap-2 sm:gap-3 py-3 sm:py-4 min-w-0">
         <div className="min-w-0 flex-1">
           <Link href={`/product/${product.slug}`} className="focus-ring font-medium text-xs sm:text-sm sm:leading-6 line-clamp-2 transition hover:text-accent break-words">{product.name}</Link>
           <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-xs uppercase tracking-[.12em] text-muted truncate">{product.category}</p>
 
-          {product.salePrice && product.saleEnd ? (
+          {pricing.isOnSale ? (
             <div className="mt-1.5 sm:mt-2 flex flex-wrap items-baseline gap-1.5 sm:gap-2">
-              <span className="text-xs sm:text-sm line-through text-muted">{formatPrice(product.price)}</span>
-              <span className="text-xs sm:text-base font-semibold text-accent">{formatPrice(product.salePrice)}</span>
+              <span className="text-[11px] sm:text-xs md:text-sm line-through text-muted font-normal">
+                {pricing.formattedOriginalPrice}
+              </span>
+              <span className="text-xs sm:text-sm md:text-base font-bold text-foreground">
+                {pricing.formattedSalePrice}
+              </span>
             </div>
           ) : (
-            <p className="mt-1.5 sm:mt-2 text-xs sm:text-base font-semibold">{formatPrice(product.price)}{product.compareAt && <s className="ml-1.5 sm:ml-2 text-[10px] sm:text-sm font-normal text-muted">{formatPrice(product.compareAt)}</s>}</p>
+            <p className="mt-1.5 sm:mt-2 text-xs sm:text-sm md:text-base font-bold text-foreground">
+              {pricing.formattedSalePrice}
+            </p>
           )}
           {product.saleEnd && <CountdownTimer endDate={product.saleEnd} size="sm" />}
         </div>

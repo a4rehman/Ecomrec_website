@@ -6,6 +6,7 @@ import { Heart, ZoomIn } from "lucide-react";
 import { Product } from "@/data/products";
 import { Button } from "@/components/ui/button";
 import { formatPrice, normalizeCategory } from "@/lib/utils";
+import { getProductPricing } from "@/lib/pricing";
 import { productImageAlt } from "@/lib/seo";
 import { useDispatch, useSelector } from "react-redux";
 import { addToCart, RootState, toggleWishlist, viewProduct, openCartDrawer } from "@/store/store";
@@ -61,6 +62,7 @@ function getProductSeason(category: string) {
 }
 
 function ProductDetailContent({ product, priceTier, products }: { product: Product; priceTier: string; products: Product[] }) {
+  const pricing = getProductPricing(product);
   const galleryImages = product.images && product.images.length > 0 ? product.images : ["/images/hero_lawn.png"];
   const [image, setImage] = useState(galleryImages[0]);
   const [size, setSize] = useState(product.sizes[0]);
@@ -127,7 +129,7 @@ function ProductDetailContent({ product, priceTier, products }: { product: Produ
       id: product.id,
       name: product.name,
       image: image || galleryImages[0],
-      price: product.price,
+      price: pricing.salePrice,
       size,
       color,
     });
@@ -214,12 +216,25 @@ function ProductDetailContent({ product, priceTier, products }: { product: Produ
           <p className="tracked-luxury text-xs text-accent">{product.category}</p>
           <h1 className="mt-3 font-serif text-3xl sm:text-4xl md:text-5xl lg:text-6xl break-words leading-tight">{product.name}</h1>
 
-          <p className="mt-4 sm:mt-6 text-xl sm:text-2xl font-semibold">
-            {formatPrice(product.price)}{" "}
-            {product.compareAt && (
-              <s className="ml-2 text-base font-normal text-muted">{formatPrice(product.compareAt)}</s>
-            )}
-          </p>
+          {pricing.isOnSale ? (
+            <div className="mt-4 sm:mt-6 flex flex-wrap items-baseline gap-2.5">
+              <span className="text-base sm:text-lg line-through text-muted font-normal">
+                {pricing.formattedOriginalPrice}
+              </span>
+              <span className="text-2xl sm:text-3xl font-bold text-foreground">
+                {pricing.formattedSalePrice}
+              </span>
+              {pricing.showBadge && (
+                <span className="rounded-[3px] bg-[#b91c1c] px-2.5 py-0.5 text-xs font-bold text-white uppercase tracking-wider">
+                  {pricing.discountPercent}% OFF
+                </span>
+              )}
+            </div>
+          ) : (
+            <p className="mt-4 sm:mt-6 text-2xl sm:text-3xl font-bold text-foreground">
+              {pricing.formattedSalePrice}
+            </p>
+          )}
           <p className="mt-4 sm:mt-6 text-sm sm:text-base leading-7 sm:leading-8 text-muted break-words">{product.description}</p>
 
           <div className="mt-8">

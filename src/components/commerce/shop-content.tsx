@@ -6,6 +6,7 @@ import { Search, SlidersHorizontal } from "lucide-react";
 import { ProductCard } from "@/components/commerce/product-card";
 import { Button } from "@/components/ui/button";
 import { formatPrice, normalizeCategory } from "@/lib/utils";
+import { getProductPricing } from "@/lib/pricing";
 import { useDispatch, useSelector } from "react-redux";
 import { RootState, setPriceTier } from "@/store/store";
 import type { Product } from "@/data/products";
@@ -78,10 +79,16 @@ function ShopContentInner({ initialProducts, initialCategory }: ShopContentProps
       if (priceTier === "premium" && p.price < 5000) return false;
       if (priceTier === "simple" && p.price >= 5000) return false;
 
-      // 2. Category filter using normalizeCategory (Requirement 2)
+      // 2. Category filter using normalizeCategory
       const matchesCategory =
         normCategory === "all" ||
         (normCategory === "trending" && (p.rating >= 4.8 || p.badge === "Bestseller")) ||
+        (normCategory === "sale" && (
+          getProductPricing(p).isOnSale ||
+          p.badge?.toLowerCase() === "sale" ||
+          (Array.isArray(p.tags) && p.tags.some((t) => t.toLowerCase() === "sale")) ||
+          normalizeCategory(p.category) === "sale"
+        )) ||
         normalizeCategory(p.category) === normCategory;
 
       if (!matchesCategory) return false;
@@ -148,7 +155,7 @@ function ShopContentInner({ initialProducts, initialCategory }: ShopContentProps
         }
       }
     });
-    return ["Trending", ...Array.from(categoryMap.values())];
+    return ["Trending", "Sale", ...Array.from(categoryMap.values())];
   }, [products, priceTier]);
 
   const availableBrands = useMemo(() => {
@@ -160,6 +167,7 @@ function ShopContentInner({ initialProducts, initialCategory }: ShopContentProps
     const norm = normalizeCategory(category);
     if (!category || norm === "all") return "All";
     if (norm === "trending") return "Trending";
+    if (norm === "sale") return "Sale";
     const found = availableCategories.find((c) => normalizeCategory(c) === norm);
     return found || category;
   }, [category, availableCategories]);
@@ -173,7 +181,7 @@ function ShopContentInner({ initialProducts, initialCategory }: ShopContentProps
   };
 
   return (
-    <section className="container-lux py-8 sm:py-14">
+    <section className="w-full max-w-[1560px] mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-14">
       <div className="mb-8 sm:mb-10 flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
         <div>
           <p className="tracked-luxury text-xs text-accent">Shop</p>
@@ -222,7 +230,7 @@ function ShopContentInner({ initialProducts, initialCategory }: ShopContentProps
           </div>
         </div>
       </div>
-      <div className="grid gap-8 lg:grid-cols-[280px_1fr]">
+      <div className="grid gap-6 lg:gap-8 lg:grid-cols-[240px_1fr] xl:grid-cols-[250px_1fr]">
         <aside className="glass h-fit p-5">
           <h2 className="mb-5 flex items-center gap-2 tracked-luxury text-xs"><SlidersHorizontal size={16} /> Filters</h2>
           <label className="mb-4 block text-sm">
@@ -288,7 +296,7 @@ function ShopContentInner({ initialProducts, initialCategory }: ShopContentProps
               <option value="price-desc">Price high to low</option>
             </select>
           </div>
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 2xl:gap-6">
             {paginatedProducts.map((p) => (
               <ProductCard key={p.id} product={p} />
             ))}

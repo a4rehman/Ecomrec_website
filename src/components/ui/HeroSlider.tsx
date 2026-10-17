@@ -6,6 +6,7 @@ import { motion, AnimatePresence, type Variants } from "framer-motion";
 import { useState, useEffect, useCallback, useRef } from "react";
 import type { Product } from "@/data/products";
 import { isValidImageUrl } from "@/lib/utils";
+import { optimizeCdnUrl, buildResponsiveSrcSet } from "@/lib/image-optimization";
 
 interface HeroSliderProps {
   slides?: BannerSlide[];
@@ -212,18 +213,20 @@ export function HeroSlider({ slides: customSlides, products }: HeroSliderProps) 
             className="absolute inset-0 z-0"
           >
             <picture className="absolute inset-0 block w-full h-full">
-              {slide.mobileImage && (
+              {(slide.mobileImage || slide.image) && (
                 <source
                   media="(max-width: 767px)"
-                  srcSet={slide.mobileImage}
+                  srcSet={buildResponsiveSrcSet(slide.mobileImage || slide.image, [480, 640, 750, 828])}
+                  sizes="100vw"
                 />
               )}
               <source
                 media="(min-width: 768px)"
-                srcSet={slide.desktopImage || slide.image}
+                srcSet={buildResponsiveSrcSet(slide.desktopImage || slide.image, [1024, 1366, 1600, 1920])}
+                sizes="100vw"
               />
               <img
-                src={slide.desktopImage || slide.image}
+                src={optimizeCdnUrl(slide.desktopImage || slide.image, 1600)}
                 alt={`${slide.title} - Sawera Collection`}
                 style={{
                   objectPosition: slide.objectPosition || "center 22%",
@@ -231,6 +234,7 @@ export function HeroSlider({ slides: customSlides, products }: HeroSliderProps) 
                 className="w-full h-full object-cover"
                 loading={current === 0 ? "eager" : "lazy"}
                 fetchPriority={current === 0 ? "high" : "auto"}
+                decoding={current === 0 ? "sync" : "async"}
               />
             </picture>
           </motion.div>

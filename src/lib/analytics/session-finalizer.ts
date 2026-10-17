@@ -63,7 +63,10 @@ export async function finalizeVisitorSession(sessionId: string): Promise<boolean
 
     return true;
   } catch (err) {
-    console.error("[session-finalizer] Error during session finalization:", err);
+    const msg = err instanceof Error ? err.message : String(err);
+    if (!msg.includes("does not exist") && !msg.includes("visitor_sessions")) {
+      console.warn("[session-finalizer] Session finalization skipped:", msg.slice(0, 120));
+    }
     return false;
   }
 }
@@ -94,7 +97,10 @@ export async function finalizeExpiredSessions(timeoutMinutes = 30): Promise<numb
 
     return finalizedCount;
   } catch (err) {
-    console.error("[session-finalizer] Error finalizing expired sessions:", err);
+    const msg = err instanceof Error ? err.message : String(err);
+    if (!msg.includes("does not exist") && !msg.includes("visitor_sessions")) {
+      console.warn("[session-finalizer] Expired session scan skipped:", msg.slice(0, 120));
+    }
     return 0;
   }
 }

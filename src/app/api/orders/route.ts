@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { requireAdminSession } from "@/lib/admin-session";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -144,6 +145,14 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const userEmail = searchParams.get("email");
 
+    // Security: Authenticate admin when fetching all customer orders (no email filter)
+    if (!userEmail && !requireAdminSession(request)) {
+      return NextResponse.json(
+        { ok: false, message: "Administrator authentication is required." },
+        { status: 401 }
+      );
+    }
+
     const whereCondition = userEmail ? { email: userEmail.toLowerCase() } : {};
 
     try {
@@ -152,6 +161,42 @@ export async function GET(request: NextRequest) {
         orderBy: { createdAt: "desc" },
         include: { items: true },
       });
+
+      // Collect product IDs to enrich thumbnail images and SKU in a single efficient query
+      const productIds = Array.from(
+        new Set(orders.flatMap((o) => o.items.map((i) => i.productId)).filter(Boolean))
+      );
+      const productMap = new Map<string, { image?: string; sku?: string }>();
+
+      if (productIds.length > 0) {
+        try {
+          const matchedProducts = await prisma.product.findMany({
+            where: {
+              OR: [
+                { id: { in: productIds } },
+                { slug: { in: productIds } },
+              ],
+            },
+            select: { id: true, slug: true, images: true, sku: true },
+          });
+
+          for (const p of matchedProducts) {
+            let firstImg: string | undefined;
+            try {
+              const parsed = JSON.parse(p.images);
+              if (Array.isArray(parsed) && parsed.length > 0) firstImg = parsed[0];
+            } catch {
+              if (p.images && typeof p.images === "string") {
+                firstImg = p.images.split(",")[0]?.trim();
+              }
+            }
+            if (p.id) productMap.set(p.id, { image: firstImg, sku: p.sku || undefined });
+            if (p.slug) productMap.set(p.slug, { image: firstImg, sku: p.sku || undefined });
+          }
+        } catch {
+          // If enrichment fails, proceed with the authoritative stored order-item records
+        }
+      }
 
       const formattedOrders = orders.map((o) => ({
         id: o.id,
@@ -164,16 +209,26 @@ export async function GET(request: NextRequest) {
         total: o.total,
         status: o.status,
         date: o.date,
-        method: o.method,
+        method: o.method || "cod",
         createdAt: o.createdAt,
-        items: o.items.map((item) => ({
-          id: item.productId,
-          name: item.productName,
-          qty: item.qty,
-          size: item.size || undefined,
-          color: item.color || undefined,
-          price: item.unitPrice,
-        })),
+        items: o.items.map((item) => {
+          const enrich = productMap.get(item.productId);
+          return {
+            id: item.productId,
+            productId: item.productId,
+            name: item.productName,
+            productName: item.productName,
+            qty: item.qty,
+            quantity: item.qty,
+            size: item.size || undefined,
+            color: item.color || undefined,
+            price: item.unitPrice,
+            unitPrice: item.unitPrice,
+            lineTotal: (item.unitPrice ?? 0) * item.qty,
+            image: enrich?.image,
+            sku: enrich?.sku,
+          };
+        }),
       }));
 
       return NextResponse.json({ ok: true, orders: formattedOrders }, { status: 200 });

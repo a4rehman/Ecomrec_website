@@ -1,5 +1,6 @@
 export type { OrderItemSummary } from "./templates";
 import nodemailer, { type Transporter } from "nodemailer";
+import { prisma } from "@/lib/db";
 import {
   buildOrderConfirmationTemplate,
   buildAdminOrderNotificationTemplate,
@@ -98,7 +99,44 @@ function isValidEmail(email?: string | null): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && !email.includes("example.com");
 }
 
+export async function recordEmailLog(data: {
+  orderId?: string | null;
+  customerName?: string | null;
+  recipient: string;
+  emailType: string;
+  subject: string;
+  status: "Sent" | "Failed" | "Pending";
+  provider?: string;
+  messageId?: string | null;
+  providerResponse?: string | null;
+  errorMessage?: string | null;
+  metadata?: any;
+}) {
+  try {
+    const metaStr = data.metadata ? (typeof data.metadata === "string" ? data.metadata : JSON.stringify(data.metadata)) : null;
+    await prisma.emailLog.create({
+      data: {
+        orderId: data.orderId || null,
+        customerName: data.customerName || null,
+        recipient: data.recipient,
+        emailType: data.emailType,
+        subject: data.subject,
+        status: data.status,
+        provider: data.provider || "Hostinger SMTP",
+        messageId: data.messageId || null,
+        providerResponse: data.providerResponse ? String(data.providerResponse).slice(0, 1000) : null,
+        errorMessage: data.errorMessage ? String(data.errorMessage).slice(0, 1000) : null,
+        metadata: metaStr,
+      },
+    });
+  } catch (logErr) {
+    // Non-blocking: Logging failure must never fail an order or checkout
+    console.warn("[email-logger] Failed to persist email log record:", logErr);
+  }
+}
+
 import { OrderActionType } from "@/types/email";
+
 
 /**
  * 1. Send Order Confirmation email TO the customer
@@ -120,21 +158,44 @@ export async function sendOrderConfirmationToCustomer(params: {
   totalAmount: number;
   dateTime: string;
   status: OrderActionType;
-}): Promise<{ ok: boolean; message: string }> {
+}): Promise<{ ok: boolean; message: string; messageId?: string }> {
   const transporter = getTransporter();
+  const { subject, html } = buildOrderConfirmationTemplate(params);
+  const emailType = params.status === "Placed" ? "customer_order_confirmation" : "customer_status_update";
+
   if (!transporter) {
+    const msg = "SMTP credentials not configured";
     console.warn("[email] SMTP credentials not configured. Customer confirmation email skipped.");
-    return { ok: false, message: "SMTP credentials not configured" };
+    await recordEmailLog({
+      orderId: params.orderId,
+      customerName: params.customerName,
+      recipient: params.customerEmail,
+      emailType,
+      subject,
+      status: "Failed",
+      errorMessage: msg,
+      metadata: { params },
+    });
+    return { ok: false, message: msg };
   }
   if (!isValidEmail(params.customerEmail)) {
+    const msg = "Invalid customer email address.";
     console.warn("[email] Invalid customer email — skipping confirmation.");
-    return { ok: false, message: "Invalid customer email address." };
+    await recordEmailLog({
+      orderId: params.orderId,
+      customerName: params.customerName,
+      recipient: params.customerEmail,
+      emailType,
+      subject,
+      status: "Failed",
+      errorMessage: msg,
+      metadata: { params },
+    });
+    return { ok: false, message: msg };
   }
 
   try {
-    const { subject, html } = buildOrderConfirmationTemplate(params);
-
-    await transporter.sendMail({
+    const info = await transporter.sendMail({
       from: `"${FROM_NAME}" <${ORDERS_EMAIL}>`,
       to: params.customerEmail,
       replyTo: ORDERS_EMAIL,
@@ -143,9 +204,31 @@ export async function sendOrderConfirmationToCustomer(params: {
     });
 
     console.info(`[email] Customer confirmation sent to ${params.customerEmail} for #${params.orderId}`);
-    return { ok: true, message: "Order confirmation sent to customer." };
+    await recordEmailLog({
+      orderId: params.orderId,
+      customerName: params.customerName,
+      recipient: params.customerEmail,
+      emailType,
+      subject,
+      status: "Sent",
+      messageId: info.messageId,
+      providerResponse: info.response,
+      metadata: { params },
+    });
+    return { ok: true, message: "Order confirmation sent to customer.", messageId: info.messageId };
   } catch (err: any) {
-    console.error("[email] Failed to send customer confirmation:", err?.message || err);
+    const errorMsg = err?.message || String(err);
+    console.error("[email] Failed to send customer confirmation:", errorMsg);
+    await recordEmailLog({
+      orderId: params.orderId,
+      customerName: params.customerName,
+      recipient: params.customerEmail,
+      emailType,
+      subject,
+      status: "Failed",
+      errorMessage: errorMsg,
+      metadata: { params },
+    });
     return { ok: false, message: "Failed to send customer confirmation email." };
   }
 }
@@ -170,21 +253,33 @@ export async function sendAdminOrderNotification(params: {
   totalAmount: number;
   dateTime: string;
   status: OrderActionType | string;
-}): Promise<{ ok: boolean; message: string }> {
+}): Promise<{ ok: boolean; message: string; messageId?: string }> {
   if (params.status && params.status !== "Placed") {
     return sendAdminOrderStatusNotification(params);
   }
   const transporter = getTransporter();
+  const { subject, html } = buildAdminOrderNotificationTemplate(params);
+  const recipients = Array.from(new Set([ORDERS_EMAIL, ADMIN_EMAIL].filter(Boolean))).join(", ");
+  const emailType = "admin_order_notification";
+
   if (!transporter) {
+    const msg = "SMTP credentials not configured";
     console.warn("[email] SMTP credentials not configured. Admin notification email skipped.");
-    return { ok: false, message: "SMTP credentials not configured" };
+    await recordEmailLog({
+      orderId: params.orderId,
+      customerName: params.customerName,
+      recipient: recipients,
+      emailType,
+      subject,
+      status: "Failed",
+      errorMessage: msg,
+      metadata: { params },
+    });
+    return { ok: false, message: msg };
   }
 
   try {
-    const { subject, html } = buildAdminOrderNotificationTemplate(params);
-    const recipients = Array.from(new Set([ORDERS_EMAIL, ADMIN_EMAIL].filter(Boolean))).join(", ");
-
-    await transporter.sendMail({
+    const info = await transporter.sendMail({
       from: `"${FROM_NAME} Orders" <${ORDERS_EMAIL}>`,
       to: recipients,
       replyTo: ORDERS_EMAIL,
@@ -193,9 +288,31 @@ export async function sendAdminOrderNotification(params: {
     });
 
     console.info(`[email] Admin order notification sent for #${params.orderId} to ${recipients}`);
-    return { ok: true, message: "Admin order notification sent." };
+    await recordEmailLog({
+      orderId: params.orderId,
+      customerName: params.customerName,
+      recipient: recipients,
+      emailType,
+      subject,
+      status: "Sent",
+      messageId: info.messageId,
+      providerResponse: info.response,
+      metadata: { params },
+    });
+    return { ok: true, message: "Admin order notification sent.", messageId: info.messageId };
   } catch (err: any) {
-    console.error("[email] Failed to send admin order notification:", err?.message || err);
+    const errorMsg = err?.message || String(err);
+    console.error("[email] Failed to send admin order notification:", errorMsg);
+    await recordEmailLog({
+      orderId: params.orderId,
+      customerName: params.customerName,
+      recipient: recipients,
+      emailType,
+      subject,
+      status: "Failed",
+      errorMessage: errorMsg,
+      metadata: { params },
+    });
     return { ok: false, message: "Failed to send admin order notification." };
   }
 }
@@ -221,18 +338,30 @@ export async function sendAdminOrderStatusNotification(params: {
   totalAmount: number;
   dateTime: string;
   status: OrderActionType | string;
-}): Promise<{ ok: boolean; message: string }> {
+}): Promise<{ ok: boolean; message: string; messageId?: string }> {
   const transporter = getTransporter();
+  const { subject, html } = buildAdminOrderStatusUpdateTemplate(params);
+  const recipients = Array.from(new Set([ORDERS_EMAIL, ADMIN_EMAIL].filter(Boolean))).join(", ");
+  const emailType = "admin_status_update";
+
   if (!transporter) {
+    const msg = "SMTP credentials not configured";
     console.warn("[email] SMTP credentials not configured. Admin status notification skipped.");
-    return { ok: false, message: "SMTP credentials not configured" };
+    await recordEmailLog({
+      orderId: params.orderId,
+      customerName: params.customerName,
+      recipient: recipients,
+      emailType,
+      subject,
+      status: "Failed",
+      errorMessage: msg,
+      metadata: { params },
+    });
+    return { ok: false, message: msg };
   }
 
   try {
-    const { subject, html } = buildAdminOrderStatusUpdateTemplate(params);
-    const recipients = Array.from(new Set([ORDERS_EMAIL, ADMIN_EMAIL].filter(Boolean))).join(", ");
-
-    await transporter.sendMail({
+    const info = await transporter.sendMail({
       from: `"${FROM_NAME} Orders" <${ORDERS_EMAIL}>`,
       to: recipients,
       replyTo: ORDERS_EMAIL,
@@ -241,9 +370,31 @@ export async function sendAdminOrderStatusNotification(params: {
     });
 
     console.info(`[email] Admin status notification sent for #${params.orderId} (${params.status}) to ${recipients}`);
-    return { ok: true, message: "Admin status notification sent." };
+    await recordEmailLog({
+      orderId: params.orderId,
+      customerName: params.customerName,
+      recipient: recipients,
+      emailType,
+      subject,
+      status: "Sent",
+      messageId: info.messageId,
+      providerResponse: info.response,
+      metadata: { params },
+    });
+    return { ok: true, message: "Admin status notification sent.", messageId: info.messageId };
   } catch (err: any) {
-    console.error("[email] Failed to send admin status notification:", err?.message || err);
+    const errorMsg = err?.message || String(err);
+    console.error("[email] Failed to send admin status notification:", errorMsg);
+    await recordEmailLog({
+      orderId: params.orderId,
+      customerName: params.customerName,
+      recipient: recipients,
+      emailType,
+      subject,
+      status: "Failed",
+      errorMessage: errorMsg,
+      metadata: { params },
+    });
     return { ok: false, message: "Failed to send admin status notification." };
   }
 }
@@ -466,17 +617,29 @@ export async function sendSupportEmail(data: {
   phone?: string;
   message: string;
   dateTime: string;
-}): Promise<{ ok: boolean; message: string }> {
+}): Promise<{ ok: boolean; message: string; messageId?: string }> {
   const transporter = getSupportTransporter();
+  const { subject, html } = buildContactNotificationTemplate(data);
+  const recipients = Array.from(new Set([SUPPORT_EMAIL, ANALYTICS_ALERT_EMAIL].filter(Boolean))).join(", ");
+  const emailType = "contact_inquiry";
+
   if (!transporter) {
-    return { ok: false, message: "SMTP not configured" };
+    const msg = "SMTP not configured";
+    await recordEmailLog({
+      orderId: null,
+      customerName: data.name,
+      recipient: recipients,
+      emailType,
+      subject,
+      status: "Failed",
+      errorMessage: msg,
+      metadata: { data },
+    });
+    return { ok: false, message: msg };
   }
 
   try {
-    const { subject, html } = buildContactNotificationTemplate(data);
-    const recipients = Array.from(new Set([SUPPORT_EMAIL, ANALYTICS_ALERT_EMAIL].filter(Boolean))).join(", ");
-
-    await transporter.sendMail({
+    const info = await transporter.sendMail({
       from: `"${FROM_NAME} Support" <${SUPPORT_EMAIL}>`,
       to: recipients,
       replyTo: isValidEmail(data.email) ? data.email : SUPPORT_EMAIL,
@@ -485,9 +648,31 @@ export async function sendSupportEmail(data: {
     });
 
     console.info(`[email] Support inquiry email sent from ${data.name} to ${recipients}`);
-    return { ok: true, message: "Your message has been sent. We'll get back to you shortly." };
+    await recordEmailLog({
+      orderId: null,
+      customerName: data.name,
+      recipient: recipients,
+      emailType,
+      subject,
+      status: "Sent",
+      messageId: info.messageId,
+      providerResponse: info.response,
+      metadata: { data },
+    });
+    return { ok: true, message: "Your message has been sent. We'll get back to you shortly.", messageId: info.messageId };
   } catch (err: any) {
-    console.error("[email] Failed to send support email:", err?.message || err);
+    const errorMsg = err?.message || String(err);
+    console.error("[email] Failed to send support email:", errorMsg);
+    await recordEmailLog({
+      orderId: null,
+      customerName: data.name,
+      recipient: recipients,
+      emailType,
+      subject,
+      status: "Failed",
+      errorMessage: errorMsg,
+      metadata: { data },
+    });
     return { ok: false, message: "Failed to send support email." };
   }
 }

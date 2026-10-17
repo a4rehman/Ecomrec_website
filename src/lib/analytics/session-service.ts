@@ -108,7 +108,10 @@ export async function recordClientEvent(payload: ClientEventPayload, reqHeaders?
 
     return session;
   } catch (err) {
-    console.error("[analytics-db] Failed to record event:", err);
+    const msg = err instanceof Error ? err.message : String(err);
+    if (!msg.includes("does not exist") && !msg.includes("visitor_sessions")) {
+      console.warn("[analytics-db] Failed to record event:", msg.slice(0, 120));
+    }
     return null;
   }
 }

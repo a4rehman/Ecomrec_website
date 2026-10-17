@@ -6,6 +6,7 @@ import { getCategoryMeta } from "@/data/seo-content";
 import { breadcrumbSchema, collectionSchema, SITE_URL } from "@/lib/seo";
 import { ShopContent } from "@/components/commerce/shop-content";
 import { listProducts, normalizeCategory } from "@/lib/product-service";
+import { getProductPricing } from "@/lib/pricing";
 import type { Product } from "@/data/products";
 
 type ShopParams = Promise<{ category?: string }>;
@@ -49,16 +50,26 @@ export default async function ShopPage({ searchParams }: { searchParams: ShopPar
   let products: Product[] = [];
   let dbError = false;
 
+  const matchesCategory = (p: Product, normCat: string) => {
+    if (normCat === "all") return true;
+    if (normCat === "trending") return p.rating >= 4.8 || p.badge === "Bestseller";
+    if (normCat === "sale") {
+      return (
+        getProductPricing(p).isOnSale ||
+        p.badge?.toLowerCase() === "sale" ||
+        (Array.isArray(p.tags) && p.tags.some((t) => t.toLowerCase() === "sale")) ||
+        normalizeCategory(p.category) === "sale"
+      );
+    }
+    return normalizeCategory(p.category) === normCat;
+  };
+
   try {
     products = await listProducts();
 
     // Server-side diagnostic log (Requirement 5)
     const normActive = normalizeCategory(activeCategory);
-    const categoryMatches = normActive === "all"
-      ? products.length
-      : normActive === "trending"
-        ? products.filter((p) => p.rating >= 4.8 || p.badge === "Bestseller").length
-        : products.filter((p) => normalizeCategory(p.category) === normActive).length;
+    const categoryMatches = products.filter((p) => matchesCategory(p, normActive)).length;
 
     console.info(
       `[shop] requestedCategory=${activeCategory} loadedProducts=${products.length} visibleProducts=${products.length} categoryMatches=${categoryMatches}`
@@ -90,11 +101,7 @@ export default async function ShopPage({ searchParams }: { searchParams: ShopPar
   }
 
   const normCat = normalizeCategory(activeCategory);
-  const count = normCat === "all"
-    ? products.length
-    : normCat === "trending"
-      ? products.filter((p) => p.rating >= 4.8 || p.badge === "Bestseller").length
-      : products.filter((p) => normalizeCategory(p.category) === normCat).length;
+  const count = products.filter((p) => matchesCategory(p, normCat)).length;
 
   const jsonLd = {
     "@context": "https://schema.org",

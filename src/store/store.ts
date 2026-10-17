@@ -3,9 +3,39 @@ import type { Product } from "@/data/products";
 
 import { metaPixelMiddleware } from "@/lib/metaPixel";
 
-type Line = { id: string; qty: number; size?: string; color?: string };
+export type Line = {
+  id: string;
+  productId?: string;
+  name?: string;
+  productName?: string;
+  qty: number;
+  quantity?: number;
+  size?: string;
+  color?: string;
+  price?: number;
+  unitPrice?: number;
+  lineTotal?: number;
+  image?: string;
+  sku?: string;
+};
 export type User = { id?: string; email: string; name: string; role: "admin" | "user" };
-export type Order = { id: string; items: Line[]; total: number; name: string; email: string; address: string; city: string; zip: string; phone: string; date: string; status: string; couponCode?: string; discount?: number };
+export type Order = {
+  id: string;
+  items: Line[];
+  total: number;
+  name: string;
+  email: string;
+  address: string;
+  city: string;
+  zip: string;
+  phone: string;
+  date: string;
+  status: string;
+  method?: string;
+  createdAt?: string | Date;
+  couponCode?: string;
+  discount?: number;
+};
 
 export type Coupon = {
   code: string;
