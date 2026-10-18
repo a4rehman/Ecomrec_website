@@ -235,6 +235,16 @@ export function HeroSlider({ slides: customSlides, products }: HeroSliderProps) 
                 loading={current === 0 ? "eager" : "lazy"}
                 fetchPriority={current === 0 ? "high" : "auto"}
                 decoding={current === 0 ? "sync" : "async"}
+                onError={(e) => {
+                  const target = e.currentTarget;
+                  const parent = target.parentElement;
+                  if (parent && parent.tagName.toLowerCase() === "picture") {
+                    parent.querySelectorAll("source").forEach((s) => s.remove());
+                  }
+                  if (!target.src.endsWith("/home_page_images/hero_banner_1_lavender.jpg")) {
+                    target.src = "/home_page_images/hero_banner_1_lavender.jpg";
+                  }
+                }}
               />
             </picture>
           </motion.div>
