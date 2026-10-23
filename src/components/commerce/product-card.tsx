@@ -54,13 +54,13 @@ export function ProductCard({ product }: { product: Product }) {
             className={`object-cover transition duration-700 ease-out ${nextImage ? "group-hover:scale-105 group-hover:opacity-0" : "group-hover:scale-105"}`}
           />
           {nextImage && (
-            <>
+            <div className="hidden sm:contents">
               <Image
                 src={nextImage}
                 alt={`${product.name} alternate view`}
                 fill
                 sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, (max-width: 1280px) 25vw, 320px"
-                quality={80}
+                quality={75}
                 loading="lazy"
                 onError={(e) => {
                   (e.currentTarget as HTMLImageElement).src = "/images/hero_lawn.png";
@@ -70,7 +70,7 @@ export function ProductCard({ product }: { product: Product }) {
               <span className="pointer-events-none absolute bottom-3 left-3 translate-y-2 bg-background/92 px-3 py-1.5 text-[9px] font-semibold uppercase tracking-[.16em] opacity-0 shadow-sm transition duration-300 group-hover:translate-y-0 group-hover:opacity-100">
                 Next view
               </span>
-            </>
+            </div>
           )}
         </Link>
 

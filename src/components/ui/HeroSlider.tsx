@@ -36,9 +36,9 @@ export const HERO_BANNER_SLIDES: BannerSlide[] = [
     description: "Designed with intricate embroidery and luxurious fabrics, these ready-to-wear ensembles bring timeless sophistication to every occasion.",
     ctaText: "DISCOVER LUXURY PRET",
     href: "/shop?category=Luxury%20Lawn",
-    image: "/home_page_images/hero_banner_1_lavender.jpg",
-    desktopImage: "/home_page_images/hero_banner_1_lavender.jpg",
-    mobileImage: "/home_page_images/hero_banner_1_lavender_mobile.jpg",
+    image: "/home_page_images/hero_banner_1_lavender.webp",
+    desktopImage: "/home_page_images/hero_banner_1_lavender.webp",
+    mobileImage: "/home_page_images/hero_banner_1_lavender_mobile.webp",
     ratingText: "Handcrafted Luxury & Premium Fabrics",
     objectPosition: "center 22%",
     mobileObjectPosition: "center top",
@@ -50,9 +50,9 @@ export const HERO_BANNER_SLIDES: BannerSlide[] = [
     description: "Fresh prints, pure breathable cotton & handcrafted resham embroidery — your next favourite outfit is one stitch away.",
     ctaText: "DISCOVER PRINTED LAWN",
     href: "/shop?category=Printed%20Lawn",
-    image: "/home_page_images/hero_banner_2_crimson.jpg",
-    desktopImage: "/home_page_images/hero_banner_2_crimson.jpg",
-    mobileImage: "/home_page_images/hero_banner_2_crimson_mobile.jpg",
+    image: "/home_page_images/hero_banner_2_crimson.webp",
+    desktopImage: "/home_page_images/hero_banner_2_crimson.webp",
+    mobileImage: "/home_page_images/hero_banner_2_crimson_mobile.webp",
     ratingText: "Pure Breathable Lawn & Resham Embroidery",
     objectPosition: "center 20%",
     mobileObjectPosition: "center top",
@@ -64,9 +64,9 @@ export const HERO_BANNER_SLIDES: BannerSlide[] = [
     description: "Intricate embroidery, rich pastel fabric — everything you need for effortless elegance and every occasion that matters.",
     ctaText: "FIND YOUR SIGNATURE PIECE",
     href: "/shop?category=Pret%20Wear",
-    image: "/home_page_images/hero_banner_3_teal.jpg",
-    desktopImage: "/home_page_images/hero_banner_3_teal.jpg",
-    mobileImage: "/home_page_images/hero_banner_3_teal_mobile.jpg",
+    image: "/home_page_images/hero_banner_3_teal.webp",
+    desktopImage: "/home_page_images/hero_banner_3_teal.webp",
+    mobileImage: "/home_page_images/hero_banner_3_teal_mobile.webp",
     ratingText: "Artisan Stitched & Ready to Wear",
     objectPosition: "center 25%",
     mobileObjectPosition: "center top",
@@ -78,9 +78,9 @@ export const HERO_BANNER_SLIDES: BannerSlide[] = [
     description: "Flared silhouettes, heritage antique zardozi resham work, and midnight accents tailored for unforgettable celebrations.",
     ctaText: "DISCOVER FESTIVE FORMALS",
     href: "/shop?category=Festive%20Chiffon",
-    image: "/home_page_images/hero_banner_4_royal_black.jpg",
-    desktopImage: "/home_page_images/hero_banner_4_royal_black.jpg",
-    mobileImage: "/home_page_images/hero_banner_4_royal_black_mobile.jpg",
+    image: "/home_page_images/hero_banner_4_royal_black.webp",
+    desktopImage: "/home_page_images/hero_banner_4_royal_black.webp",
+    mobileImage: "/home_page_images/hero_banner_4_royal_black_mobile.webp",
     ratingText: "Heritage Zari & Antique Zardozi Work",
     objectPosition: "center 22%",
     mobileObjectPosition: "center top",
@@ -92,9 +92,9 @@ export const HERO_BANNER_SLIDES: BannerSlide[] = [
     description: "Pastel blush tones, delicate blooming botanical motifs, and lightweight flowy silk dupattas crafted for sunny days.",
     ctaText: "EXPLORE SUMMER EDIT",
     href: "/shop?category=Printed%20Lawn",
-    image: "/home_page_images/hero_banner_5_blush.jpg",
-    desktopImage: "/home_page_images/hero_banner_5_blush.jpg",
-    mobileImage: "/home_page_images/hero_banner_5_blush_mobile.jpg",
+    image: "/home_page_images/hero_banner_5_blush.webp",
+    desktopImage: "/home_page_images/hero_banner_5_blush.webp",
+    mobileImage: "/home_page_images/hero_banner_5_blush_mobile.webp",
     ratingText: "Summer Lawn & Pure Silk Dupattas",
     objectPosition: "center 20%",
     mobileObjectPosition: "center top",
@@ -200,8 +200,8 @@ export function HeroSlider({ slides: customSlides, products }: HeroSliderProps) 
       aria-roledescription="carousel"
       aria-label="Featured collection slider"
     >
-      {/* Responsive Container height: compact and well-proportioned on mobile, expansive on desktop */}
-      <div className="relative h-[66svh] min-h-[480px] max-h-[660px] w-full md:h-[86svh] md:min-h-[560px] md:max-h-[860px]">
+      {/* Responsive Container height: well-proportioned on mobile, true full-screen below sticky header on desktop */}
+      <div className="relative w-full h-[66svh] min-h-[480px] max-h-[660px] md:h-[calc(100vh-6rem)] md:min-h-[640px] md:max-h-none">
         {/* Full-width Background Image Layer with pure fade transition (no zoom/crop artifacts) */}
         <AnimatePresence initial={false} mode="sync">
           <motion.div
@@ -226,7 +226,7 @@ export function HeroSlider({ slides: customSlides, products }: HeroSliderProps) 
                 sizes="100vw"
               />
               <img
-                src={optimizeCdnUrl(slide.desktopImage || slide.image, 1600)}
+                src={optimizeCdnUrl(slide.desktopImage || slide.image, 1920)}
                 alt={`${slide.title} - Sawera Collection`}
                 style={{
                   objectPosition: slide.objectPosition || "center 22%",
@@ -241,8 +241,8 @@ export function HeroSlider({ slides: customSlides, products }: HeroSliderProps) 
                   if (parent && parent.tagName.toLowerCase() === "picture") {
                     parent.querySelectorAll("source").forEach((s) => s.remove());
                   }
-                  if (!target.src.endsWith("/home_page_images/hero_banner_1_lavender.jpg")) {
-                    target.src = "/home_page_images/hero_banner_1_lavender.jpg";
+                  if (!target.src.endsWith("/home_page_images/hero_banner_1_lavender.webp")) {
+                    target.src = "/home_page_images/hero_banner_1_lavender.webp";
                   }
                 }}
               />

@@ -548,6 +548,11 @@ export async function sendOrderEmail(params: {
 export async function sendSessionSummaryEmail(
   data: SessionSummaryData
 ): Promise<{ ok: boolean; message: string }> {
+  // Visitor session summary email is disabled per configuration/request
+  if (process.env.SEND_VISITOR_SESSION_EMAIL !== "true") {
+    return { ok: true, message: "Visitor session summary email is disabled." };
+  }
+
   const transporter = getTransporter();
   if (!transporter) {
     console.warn("[email] SMTP not configured. Session summary email skipped.");

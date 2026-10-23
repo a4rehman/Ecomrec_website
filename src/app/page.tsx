@@ -25,5 +25,15 @@ export default async function Home() {
     console.error("[home] Database query failed loading home products/slides:", err instanceof Error ? err.message : String(err));
   }
 
-  return <HomeContent initialProducts={products} heroSlides={heroSlides} bestSellerIds={bestSellerIds} />;
+  const firstSlide = heroSlides[0];
+  const mobileHero = firstSlide?.mobileImage || firstSlide?.image || "/home_page_images/hero_banner_1_lavender_mobile.webp";
+  const desktopHero = firstSlide?.desktopImage || firstSlide?.image || "/home_page_images/hero_banner_1_lavender.webp";
+
+  return (
+    <>
+      <link rel="preload" as="image" href={mobileHero} media="(max-width: 767px)" fetchPriority="high" />
+      <link rel="preload" as="image" href={desktopHero} media="(min-width: 768px)" fetchPriority="high" />
+      <HomeContent initialProducts={products} heroSlides={heroSlides} bestSellerIds={bestSellerIds} />
+    </>
+  );
 }

@@ -39,7 +39,24 @@ export function CountdownTimer({ endDate, size = "lg" }: { endDate?: string; siz
   }, [initialEndDate]);
 
   if (!mounted) {
-    return null; // Or return a skeleton loader if preferred
+    if (size === "sm") {
+      return (
+        <div className="mt-3 flex items-center justify-between gap-1 border border-accent/25 bg-accent/[0.04] px-2.5 py-1.5 rounded-sm text-[10px] uppercase tracking-wider text-accent font-medium font-mono min-h-[30px]" aria-hidden="true">
+          <span>Ends In:</span>
+          <span className="tabular-nums font-semibold">--h --m --s</span>
+        </div>
+      );
+    }
+    return (
+      <div className="grid grid-cols-3 gap-3 text-center min-h-[110px]" aria-hidden="true">
+        {["Hours", "Minutes", "Seconds"].map((label) => (
+          <div key={label} className="border border-line bg-background/45 p-6">
+            <span className="block font-serif text-4xl tabular-nums">--</span>
+            <p className="tracked-luxury mt-2 text-[10px]">{label}</p>
+          </div>
+        ))}
+      </div>
+    );
   }
 
   const units: [string, keyof TimeLeft][] = [
