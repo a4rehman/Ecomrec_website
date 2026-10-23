@@ -15,7 +15,7 @@ import {
   GoogleTagManagerScript,
   GoogleTagManagerNoScript,
 } from "@/components/layout/google-tag-manager";
-import { organizationSchema, websiteSchema } from "@/lib/seo";
+import { localBusinessSchema, organizationSchema, websiteSchema } from "@/lib/seo";
 
 const sans = Poppins({
   subsets: ["latin"],
@@ -100,6 +100,10 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteSchema) }}
+        />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(localBusinessSchema) }}
         />
         <script
           dangerouslySetInnerHTML={{

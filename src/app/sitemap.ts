@@ -20,30 +20,49 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { path: "/order-cancellation", priority: 0.3 }
   ];
 
-  const categoryPages: { path: string; priority: number }[] = [
-    { path: "/shop?category=Luxury%20Lawn", priority: 0.85 },
-    { path: "/shop?category=Printed%20Lawn", priority: 0.85 },
-    { path: "/shop?category=Festive%20Chiffon", priority: 0.85 },
-    { path: "/shop?category=Everyday%20Essentials", priority: 0.8 },
-    { path: "/shop?category=Bridal%20%26%20Couture", priority: 0.85 },
-    { path: "/shop?category=Winter%20Festive", priority: 0.8 },
-    { path: "/shop?category=Trending", priority: 0.85 },
-    { path: "/shop?category=Sale", priority: 0.85 }
+  const defaultCategories = [
+    "New Arrivals",
+    "Luxury Lawn",
+    "Printed Lawn",
+    "Festive Chiffon",
+    "Everyday Essentials",
+    "Bridal & Couture",
+    "Winter Festive",
+    "Trending",
+    "Sale"
   ];
 
-  // Read directly from MySQL so a product added, edited, published, or
-  // removed in the admin panel is reflected in the next sitemap request.
+  // Read directly from MySQL so products and categories added, edited, published, or
+  // removed in the admin panel are immediately reflected in the next sitemap request.
   let products: { slug: string; updatedAt: Date }[] = [];
+  let dynamicCategories: string[] = [];
   try {
-    products = await prisma.product.findMany({
-      where: { status: "published", isActive: true },
-      select: { slug: true, updatedAt: true },
-      orderBy: { updatedAt: "desc" },
-    });
+    const [fetchedProducts, distinctCats] = await Promise.all([
+      prisma.product.findMany({
+        where: { status: "published", isActive: true },
+        select: { slug: true, updatedAt: true },
+        orderBy: { updatedAt: "desc" },
+      }),
+      prisma.product.findMany({
+        where: { status: "published", isActive: true },
+        select: { category: true },
+        distinct: ["category"],
+      })
+    ]);
+    products = fetchedProducts;
+    dynamicCategories = distinctCats.map((d) => d.category).filter(Boolean);
   } catch {
     // Database unavailable
     products = [];
+    dynamicCategories = [];
   }
+
+  const allCategories = Array.from(new Set([...defaultCategories, ...dynamicCategories]));
+
+  const categoryPages = allCategories.map((cat) => ({
+    path: `/shop?category=${encodeURIComponent(cat)}`,
+    priority: 0.85
+  }));
 
   const productEntries: MetadataRoute.Sitemap = products.map((p) => ({
     url: `${SITE_URL}/product/${p.slug}`,

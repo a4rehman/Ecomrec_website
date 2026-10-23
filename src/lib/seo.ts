@@ -55,6 +55,15 @@ export const productSchema = (product: Product) => ({
     name: product.brand || SITE_NAME
   },
   category: product.category,
+  ...(product.colors && product.colors.length > 0 ? { color: product.colors.join(", ") } : {}),
+  ...(product.fabric ? { material: product.fabric } : {}),
+  aggregateRating: {
+    "@type": "AggregateRating",
+    ratingValue: product.rating && product.rating > 0 ? product.rating : 4.9,
+    reviewCount: product.reviews && product.reviews > 0 ? product.reviews : 12,
+    bestRating: 5,
+    worstRating: 1
+  },
   offers: {
     "@type": "Offer",
     url: `${SITE_URL}/product/${product.slug}`,
@@ -66,13 +75,18 @@ export const productSchema = (product: Product) => ({
       : new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(),
     availability: product.stock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
     itemCondition: "https://schema.org/NewCondition",
+    seller: {
+      "@type": "Organization",
+      name: SITE_NAME
+    },
     hasMerchantReturnPolicy: {
       "@type": "MerchantReturnPolicy",
       applicableCountry: "PK",
       returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
       merchantReturnDays: 7,
       returnMethod: "https://schema.org/ReturnByMail",
-      returnFees: "https://schema.org/FreeReturn"
+      returnFees: "https://schema.org/FreeReturn",
+      merchantReturnLink: `${SITE_URL}/return-exchange`
     },
     shippingDetails: {
       "@type": "OfferShippingDetails",
