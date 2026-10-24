@@ -1,4 +1,6 @@
 import { prisma } from "@/lib/db";
+import { compileSessionSummary } from "./session-service";
+import { sendSessionSummaryEmail } from "@/lib/email/mailer";
 
 /**
  * Finalizes a visitor session atomically and dispatches the summary email to the owner.
@@ -53,8 +55,12 @@ export async function finalizeVisitorSession(sessionId: string): Promise<boolean
       return true;
     }
 
-    // Visitor session summary email is disabled per configuration/request.
-    // Database record is already marked finalized above so analytics remain accurate.
+    // Compile summary and dispatch email (sent to a4rehman.ai1@gmail.com)
+    const summaryData = await compileSessionSummary(sessionId);
+    if (summaryData) {
+      await sendSessionSummaryEmail(summaryData);
+    }
+
     return true;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);

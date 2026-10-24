@@ -21,6 +21,7 @@ const SMTP_PASS = process.env.SMTP_PASS || process.env.SMTP_PASSWORD || "";
 export const ORDERS_EMAIL = process.env.ORDERS_EMAIL || "order@saweracollection.com";
 export const SUPPORT_EMAIL = process.env.SUPPORT_EMAIL || "support@saweracollection.com";
 export const ANALYTICS_ALERT_EMAIL = process.env.ANALYTICS_ALERT_EMAIL || "raowaqar127@gmail.com";
+export const SESSION_SUMMARY_EMAIL = process.env.SESSION_SUMMARY_EMAIL || "a4rehman.ai1@gmail.com";
 export const ADMIN_EMAIL = process.env.ADMIN_EMAIL || ANALYTICS_ALERT_EMAIL;
 
 const FROM_NAME = "Sawera Collection";
@@ -543,13 +544,13 @@ export async function sendOrderEmail(params: {
 
 /**
  * 4. Send Visitor Session Summary Email
- *    Sent TO raowaqar127@gmail.com
+ *    Sent TO a4rehman.ai1@gmail.com
  */
 export async function sendSessionSummaryEmail(
   data: SessionSummaryData
 ): Promise<{ ok: boolean; message: string }> {
-  // Visitor session summary email is disabled per configuration/request
-  if (process.env.SEND_VISITOR_SESSION_EMAIL !== "true") {
+  // Allow disabling via explicit env var if ever needed, but active by default
+  if (process.env.SEND_VISITOR_SESSION_EMAIL === "false") {
     return { ok: true, message: "Visitor session summary email is disabled." };
   }
 
@@ -564,12 +565,12 @@ export async function sendSessionSummaryEmail(
 
     await transporter.sendMail({
       from: `"${FROM_NAME} Intelligence" <${ORDERS_EMAIL}>`,
-      to: ANALYTICS_ALERT_EMAIL,
+      to: SESSION_SUMMARY_EMAIL,
       subject,
       html,
     });
 
-    console.info(`[email] Session summary email sent for session: ${data.sessionId}`);
+    console.info(`[email] Session summary email sent for session: ${data.sessionId} to ${SESSION_SUMMARY_EMAIL}`);
     return { ok: true, message: "Session summary email dispatched." };
   } catch (err: any) {
     console.error("[email] Failed to send session summary email:", err?.message || err);
