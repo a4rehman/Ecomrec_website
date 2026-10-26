@@ -13,6 +13,56 @@ declare global {
 }
 
 /**
+ * Returns the exact canonical catalog identifier for a product matching Meta Catalog 1407431100959494.
+ * Prefers product.sku because the existing Meta catalog uses SKU-based Content IDs (e.g. 'PAK-ZARQA-S-1' for ZARQAA).
+ * Safely falls back to product.id only if the SKU is absent.
+ */
+export function getCatalogProductId(product?: Partial<Product> | null): string {
+  if (!product) return "";
+  const sku = typeof product.sku === "string" ? product.sku.trim() : "";
+  if (sku) return sku;
+  return (product.id ? String(product.id).trim() : "") || (product.slug ? String(product.slug).trim() : "");
+}
+
+/**
+ * Resolves a cart/order item identifier to its actual Product record in the catalog.
+ * Matches by product.id, product.sku, or product.slug.
+ */
+export function resolveProduct(
+  itemId: string,
+  products: Product[]
+): Product | undefined {
+  if (!itemId || !Array.isArray(products) || products.length === 0) return undefined;
+  const needle = itemId.trim().toLowerCase();
+  return products.find(
+    (p) =>
+      (p.id && p.id.trim().toLowerCase() === needle) ||
+      (p.sku && p.sku.trim().toLowerCase() === needle) ||
+      (p.slug && p.slug.trim().toLowerCase() === needle)
+  );
+}
+
+/**
+ * Resolves a cart/order line item to its canonical catalog product ID.
+ * Finds the actual product record first to read its SKU,
+ * falls back to item.sku if present on the line, and finally falls back to item.id.
+ */
+export function resolveItemCatalogId(
+  item: { id: string; sku?: string; [key: string]: any },
+  products: Product[]
+): string {
+  const product = resolveProduct(item.id, products);
+  if (product) {
+    const catalogId = getCatalogProductId(product);
+    if (catalogId) return catalogId;
+  }
+  if (typeof item.sku === "string" && item.sku.trim()) {
+    return item.sku.trim();
+  }
+  return item.id ? String(item.id).trim() : "";
+}
+
+/**
  * Safe fbq wrapper. No-ops on the server, when the SDK is not loaded yet,
  * or when the pixel is not configured — analytics must never break the app.
  */
@@ -30,9 +80,12 @@ export function pageView() {
 
 /** Standard Meta `ViewContent` event (product page). */
 export function viewContent(product: Product) {
+  const contentId = getCatalogProductId(product);
+  if (!contentId) return;
+
   fbq("track", "ViewContent", {
     content_type: "product",
-    content_ids: [product.id],
+    content_ids: [contentId],
     content_name: product.name,
     content_category: product.category,
     value: productPrice(product),
@@ -42,9 +95,12 @@ export function viewContent(product: Product) {
 
 /** Standard Meta `AddToCart` event. */
 export function addToCart(product: Product, quantity = 1) {
+  const contentId = getCatalogProductId(product);
+  if (!contentId) return;
+
   fbq("track", "AddToCart", {
     content_type: "product",
-    content_ids: [product.id],
+    content_ids: [contentId],
     content_name: product.name,
     content_category: product.category,
     value: productPrice(product) * quantity,
@@ -55,9 +111,12 @@ export function addToCart(product: Product, quantity = 1) {
 
 /** Standard Meta `AddToWishlist` event. */
 export function addToWishlist(product: Product) {
+  const contentId = getCatalogProductId(product);
+  if (!contentId) return;
+
   fbq("track", "AddToWishlist", {
     content_type: "product",
-    content_ids: [product.id],
+    content_ids: [contentId],
     content_name: product.name,
     content_category: product.category,
     value: productPrice(product),
@@ -74,18 +133,33 @@ export function search(query: string) {
 
 /** Standard Meta `InitiateCheckout` event. */
 export function initiateCheckout(
-  cart: { id: string; qty: number }[],
+  cart: { id: string; qty: number; sku?: string }[],
   products: Product[],
   value: number
 ) {
-  if (!cart.length) return;
+  if (!cart || !cart.length) return;
+
+  const resolvedItems = cart.map((item) => {
+    const product = resolveProduct(item.id, products);
+    const contentId = resolveItemCatalogId(item, products);
+    return {
+      contentId,
+      name: product?.name,
+      qty: item.qty || 1
+    };
+  });
+
+  const contentIds = Array.from(new Set(resolvedItems.map((i) => i.contentId).filter(Boolean)));
+  if (!contentIds.length) return;
+
   fbq("track", "InitiateCheckout", {
-    content_ids: cart.map((i) => i.id),
-    content_name: cart
-      .map((i) => products.find((p) => p.id === i.id)?.name)
+    content_type: "product",
+    content_ids: contentIds,
+    content_name: resolvedItems
+      .map((i) => i.name)
       .filter(Boolean)
       .join(", "),
-    num_items: cart.reduce((total, i) => total + i.qty, 0),
+    num_items: cart.reduce((total, i) => total + (i.qty || 1), 0),
     value,
     currency: CURRENCY
   });
@@ -121,31 +195,38 @@ function markPurchaseTracked(orderId?: string): void {
 
 /** Standard Meta `Purchase` event with product-level contents and order-level idempotency. */
 export function purchase(
-  order: { id?: string; items: { id: string; qty: number }[]; total: number },
+  order: { id?: string; items: { id: string; qty: number; sku?: string }[]; total: number },
   products: Product[]
 ) {
   if (order.id && isPurchaseTracked(order.id)) {
     return;
   }
 
+  if (!order.items || !order.items.length) return;
+
   const contents = order.items.map((item) => {
-    const product = products.find((p) => p.id === item.id);
+    const product = resolveProduct(item.id, products);
+    const catalogId = resolveItemCatalogId(item, products);
     return {
-      id: item.id,
-      quantity: item.qty,
+      id: catalogId,
+      quantity: item.qty || 1,
       item_price: product ? productPrice(product) : 0
     };
   });
 
+  const contentIds = Array.from(new Set(contents.map((c) => c.id).filter(Boolean)));
+  if (!contentIds.length) return;
+
   fbq("track", "Purchase", {
+    content_type: "product",
     value: order.total,
     currency: CURRENCY,
-    content_ids: order.items.map((i) => i.id),
-    content_name: contents
-      .map((c) => products.find((p) => p.id === c.id)?.name)
+    content_ids: contentIds,
+    content_name: order.items
+      .map((item) => resolveProduct(item.id, products)?.name)
       .filter(Boolean)
       .join(", "),
-    num_items: order.items.reduce((total, i) => total + i.qty, 0),
+    num_items: order.items.reduce((total, i) => total + (i.qty || 1), 0),
     contents
   });
 
@@ -189,22 +270,27 @@ export const metaPixelMiddleware: Middleware =
       }).commerce;
 
       if (type === "commerce/addToCart") {
-        const { id, qty } = (action as { payload: { id: string; qty: number } }).payload;
-        const product = state.products.find((p) => p.id === id);
-        if (product) addToCart(product, qty || 1);
+        const payload = (action as { payload: { id: string; qty: number; sku?: string } }).payload;
+        const product = resolveProduct(payload.id, state.products);
+        if (product) {
+          addToCart(product, payload.qty || 1);
+        }
       } else if (type === "commerce/toggleWishlist") {
         const id = (action as { payload: string }).payload;
         if (state.wishlist.includes(id)) {
-          const product = state.products.find((p) => p.id === id);
+          const product = resolveProduct(id, state.products);
           if (product) addToWishlist(product);
         }
       } else if (type === "commerce/viewProduct") {
-        const id = (action as { payload: string }).payload;
-        const product = state.products.find((p) => p.id === id);
+        const payload = (action as { payload: string | Product }).payload;
+        const product =
+          typeof payload === "object" && payload !== null
+            ? (payload as Product)
+            : resolveProduct(payload as string, state.products);
         if (product) viewContent(product);
       } else if (type === "commerce/createOrder") {
         const order = (action as {
-          payload: { items: { id: string; qty: number }[]; total: number };
+          payload: { id?: string; items: { id: string; qty: number; sku?: string }[]; total: number };
         }).payload;
         if (order && order.items && order.items.length > 0) {
           purchase(order, state.products);
@@ -216,3 +302,4 @@ export const metaPixelMiddleware: Middleware =
 
     return result;
   };
+

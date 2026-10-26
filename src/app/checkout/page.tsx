@@ -33,8 +33,12 @@ export default function CheckoutPage() {
   const checkoutTracked = useRef(false);
   useEffect(() => {
     if (checkoutTracked.current) return;
-    checkoutTracked.current = true;
-    if (cart.length > 0) {
+    if (cart.length === 0) return;
+
+    // Wait until products are hydrated in Redux or items have SKUs attached
+    const hasCatalogData = products.length > 0 || cart.some((i) => i.sku);
+    if (hasCatalogData) {
+      checkoutTracked.current = true;
       trackInitiateCheckout(cart, products, grandTotal);
       const itemsData = cart
         .map((i) => {
@@ -44,8 +48,24 @@ export default function CheckoutPage() {
         .filter((i): i is NonNullable<typeof i> => Boolean(i));
       trackBeginCheckout(grandTotal, itemsData);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [cart, products, grandTotal]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (!checkoutTracked.current && cart.length > 0) {
+        checkoutTracked.current = true;
+        trackInitiateCheckout(cart, products, grandTotal);
+        const itemsData = cart
+          .map((i) => {
+            const p = products.find((prod) => prod.id === i.id);
+            return p ? { id: p.id, name: p.name, price: p.price, qty: i.qty } : null;
+          })
+          .filter((i): i is NonNullable<typeof i> => Boolean(i));
+        trackBeginCheckout(grandTotal, itemsData);
+      }
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [cart, products, grandTotal]);
 
   // Pre-fill user details if logged in (guest checkout is allowed)
   useEffect(() => {

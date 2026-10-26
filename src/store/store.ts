@@ -112,8 +112,12 @@ const commerceSlice = createSlice({
         ? state.wishlist.filter((id) => id !== action.payload)
         : [...state.wishlist, action.payload];
     },
-    viewProduct: (state, action: PayloadAction<string>) => {
-      state.recentlyViewed = [action.payload, ...state.recentlyViewed.filter((id) => id !== action.payload)].slice(0, 6);
+    viewProduct: (state, action: PayloadAction<string | Product>) => {
+      const id = typeof action.payload === "string" ? action.payload : action.payload.id;
+      state.recentlyViewed = [id, ...state.recentlyViewed.filter((item) => item !== id)].slice(0, 6);
+      if (typeof action.payload === "object" && action.payload && !state.products.some((p) => p.id === action.payload.id)) {
+        state.products.push(action.payload as Product);
+      }
     },
     toggleDarkMode: (state) => {
       state.darkMode = !state.darkMode;

@@ -25,7 +25,7 @@ export function ProductCard({ product }: { product: Product }) {
     const chosenSize = product.sizes?.[0] || "M";
     const chosenColor = product.colors?.[0] || "Standard";
 
-    dispatch(addToCart({ id: product.id, qty: 1, size: chosenSize, color: chosenColor }));
+    dispatch(addToCart({ id: product.id, sku: product.sku, qty: 1, size: chosenSize, color: chosenColor }));
     triggerCartToast({
       id: product.id,
       name: product.name,

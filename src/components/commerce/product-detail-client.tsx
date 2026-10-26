@@ -117,14 +117,14 @@ function ProductDetailContent({ product, priceTier, products }: { product: Produ
     setSize(product.sizes[0]);
     setColor(product.colors[0]);
     
-    dispatch(viewProduct(product.id));
+    dispatch(viewProduct(product));
   }, [dispatch, product.id, product]);
 
 
   const router = useRouter();
 
   const handleAddToCart = () => {
-    dispatch(addToCart({ id: product.id, qty: 1, size, color }));
+    dispatch(addToCart({ id: product.id, sku: product.sku, qty: 1, size, color }));
     triggerCartToast({
       id: product.id,
       name: product.name,
@@ -137,7 +137,7 @@ function ProductDetailContent({ product, priceTier, products }: { product: Produ
   };
 
   const handleBuyNow = () => {
-    dispatch(addToCart({ id: product.id, qty: 1, size, color }));
+    dispatch(addToCart({ id: product.id, sku: product.sku, qty: 1, size, color }));
     router.push("/checkout");
   };
 
