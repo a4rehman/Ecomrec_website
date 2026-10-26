@@ -200,8 +200,8 @@ export function HeroSlider({ slides: customSlides, products }: HeroSliderProps) 
       aria-roledescription="carousel"
       aria-label="Featured collection slider"
     >
-      {/* Responsive Container height: well-proportioned on mobile, true full-screen below sticky header on desktop */}
-      <div className="relative w-full h-[66svh] min-h-[480px] max-h-[660px] md:h-[calc(100vh-6rem)] md:min-h-[640px] md:max-h-none">
+      {/* Full-screen container: fills viewport below sticky header on all devices */}
+      <div className="relative w-full h-[calc(100svh-4rem)] min-h-[420px] md:h-[calc(100vh-6rem)] md:min-h-[540px]">
         {/* Full-width Background Image Layer with pure fade transition (no zoom/crop artifacts) */}
         <AnimatePresence initial={false} mode="sync">
           <motion.div
