@@ -26,7 +26,7 @@ const {
   addToCart,
   initiateCheckout,
   purchase
-} = await import("../src/lib/metaPixel");
+} = await import("../src/lib/metaPixel.ts");
 
 const mockZarqaa: Product = {
   id: "7a89a3eb-690f-4364-9773-3d39c324878b",
