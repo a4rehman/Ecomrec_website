@@ -95,12 +95,12 @@ console.log("\n[Test 1] getCatalogProductId identifier resolution:");
   console.log("  ✓ DILARA correctly returns SKU:", dilaraId);
 
   const noSkuId = getCatalogProductId(mockProductWithoutSku);
-  assert.equal(noSkuId, "legacy-uuid-1234-5678", "Missing SKU must safely fallback to product.id");
-  console.log("  ✓ Product without SKU safely falls back to product.id:", noSkuId);
+  assert.equal(noSkuId, "", "Missing SKU must return empty string");
+  console.log("  ✓ Product without SKU correctly returns empty string");
 
   const fallbackSlug = getCatalogProductId({ slug: "slug-only-product" });
-  assert.equal(fallbackSlug, "slug-only-product", "Missing SKU and ID must fallback to slug");
-  console.log("  ✓ Product with slug only safely returns slug:", fallbackSlug);
+  assert.equal(fallbackSlug, "", "Product with slug only must return empty string");
+  console.log("  ✓ Product with slug only correctly returns empty string");
 
   const nullId = getCatalogProductId(null);
   assert.equal(nullId, "", "Null product must return empty string");
@@ -132,11 +132,11 @@ console.log("\n[Test 2] resolveProduct and resolveItemCatalogId from cart/order 
   assert.equal(customSkuCatalogId, "CUSTOM-SKU-999");
   console.log("  ✓ Cart item with line SKU fallback resolved to line SKU:", customSkuCatalogId);
 
-  // Cart item completely unknown -> safely falls back to item.id
+  // Cart item completely unknown -> safely returns empty string
   const unknownCartItem = { id: "fallback-id-404", qty: 1 };
   const fallbackId = resolveItemCatalogId(unknownCartItem, catalog);
-  assert.equal(fallbackId, "fallback-id-404");
-  console.log("  ✓ Unknown cart item safely falls back to item.id:", fallbackId);
+  assert.equal(fallbackId, "");
+  console.log("  ✓ Unknown cart item without SKU correctly returns empty string");
 }
 
 // 3. Test ViewContent Event
@@ -219,23 +219,61 @@ console.log("\n[Test 6] Purchase Event:");
   console.log("  ✓ Purchase emitted:", JSON.stringify(event.payload));
 }
 
-// 7. Test Missing SKU Safety across all events
-console.log("\n[Test 7] Missing SKU Fallback Safety across all events:");
+// 7. Test Missing SKU Hardening (Never emit UUIDs, slugs, or empty strings to Meta)
+console.log("\n[Test 7] Missing SKU Hardening (No UUIDs/slugs/empty IDs emitted):");
 {
   capturedEvents.length = 0;
+  // Product with no SKU should return ""
+  assert.equal(getCatalogProductId(mockProductWithoutSku), "");
+  assert.equal(resolveItemCatalogId({ id: mockProductWithoutSku.id }, catalog), "");
+
+  // Single product events must NOT fire when SKU cannot be resolved
   viewContent(mockProductWithoutSku);
   addToCart(mockProductWithoutSku, 1);
   initiateCheckout([{ id: mockProductWithoutSku.id, qty: 1 }], catalog, 3500);
   purchase({ id: "SAW-TEST-NOSKU", items: [{ id: mockProductWithoutSku.id, qty: 1 }], total: 3500 }, catalog);
 
-  assert.equal(capturedEvents.length, 4);
-  assert.deepEqual(capturedEvents[0].payload.content_ids, ["legacy-uuid-1234-5678"]);
-  assert.deepEqual(capturedEvents[1].payload.content_ids, ["legacy-uuid-1234-5678"]);
-  assert.deepEqual(capturedEvents[2].payload.content_ids, ["legacy-uuid-1234-5678"]);
-  assert.deepEqual(capturedEvents[3].payload.content_ids, ["legacy-uuid-1234-5678"]);
-  console.log("  ✓ All events safely fall back to product.id when SKU is absent");
+  assert.equal(capturedEvents.length, 0);
+  console.log("  ✓ No events emitted with UUIDs/slugs or empty IDs when SKU is missing");
+}
+
+// 8. Test Mixed Cart & Order (Valid SKU items retained, missing SKU items safely stripped)
+console.log("\n[Test 8] Mixed Cart & Order with Unresolved / SKU-less Items:");
+{
+  capturedEvents.length = 0;
+  const mixedCart = [
+    { id: "7a89a3eb-690f-4364-9773-3d39c324878b", qty: 1 }, // Zarqaa (has SKU)
+    { id: "unknown-uuid-9999", qty: 1 },                    // Unresolved item (no SKU)
+    { id: mockProductWithoutSku.id, qty: 2 }               // Catalog item without SKU
+  ];
+
+  initiateCheckout(mixedCart, catalog, 12000);
+  assert.equal(capturedEvents.length, 1);
+  const checkoutEvent = capturedEvents[0];
+  assert.equal(checkoutEvent.event, "InitiateCheckout");
+  assert.deepEqual(checkoutEvent.payload.content_ids, ["PAK-ZARQA-S-1"]);
+  assert.ok(!checkoutEvent.payload.content_ids.includes(""));
+  assert.ok(!checkoutEvent.payload.content_ids.includes("unknown-uuid-9999"));
+  assert.ok(!checkoutEvent.payload.content_ids.includes("legacy-uuid-1234-5678"));
+  console.log("  ✓ InitiateCheckout stripped unresolvable IDs and kept only valid catalog SKU:", checkoutEvent.payload.content_ids);
+
+  capturedEvents.length = 0;
+  const mixedOrder = {
+    id: "SAW-TEST-MIXED-1",
+    items: mixedCart,
+    total: 12000
+  };
+  purchase(mixedOrder, catalog);
+  assert.equal(capturedEvents.length, 1);
+  const purchaseEvent = capturedEvents[0];
+  assert.equal(purchaseEvent.event, "Purchase");
+  assert.deepEqual(purchaseEvent.payload.content_ids, ["PAK-ZARQA-S-1"]);
+  assert.deepEqual(purchaseEvent.payload.contents, [
+    { id: "PAK-ZARQA-S-1", quantity: 1, item_price: 5580 }
+  ]);
+  console.log("  ✓ Purchase contents cleanly filtered out items without SKUs:", purchaseEvent.payload.contents);
 }
 
 console.log("\n--------------------------------------------------");
-console.log("ALL TESTS PASSED SUCCESSFULLY! (7/7)");
+console.log("ALL TESTS PASSED SUCCESSFULLY! (8/8)");
 console.log("--------------------------------------------------");

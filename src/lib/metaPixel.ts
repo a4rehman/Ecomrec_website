@@ -15,13 +15,13 @@ declare global {
 /**
  * Returns the exact canonical catalog identifier for a product matching Meta Catalog 1407431100959494.
  * Prefers product.sku because the existing Meta catalog uses SKU-based Content IDs (e.g. 'PAK-ZARQA-S-1' for ZARQAA).
- * Safely falls back to product.id only if the SKU is absent.
+ * Returns an empty string if no valid SKU is present to prevent polluting Meta Catalog with unmatched UUIDs or slugs.
  */
 export function getCatalogProductId(product?: Partial<Product> | null): string {
   if (!product) return "";
   const sku = typeof product.sku === "string" ? product.sku.trim() : "";
   if (sku) return sku;
-  return (product.id ? String(product.id).trim() : "") || (product.slug ? String(product.slug).trim() : "");
+  return "";
 }
 
 /**
@@ -45,7 +45,8 @@ export function resolveProduct(
 /**
  * Resolves a cart/order line item to its canonical catalog product ID.
  * Finds the actual product record first to read its SKU,
- * falls back to item.sku if present on the line, and finally falls back to item.id.
+ * and falls back to item.sku if present on the line.
+ * Returns an empty string if no valid catalog SKU is resolved.
  */
 export function resolveItemCatalogId(
   item: { id: string; sku?: string; [key: string]: any },
@@ -59,7 +60,7 @@ export function resolveItemCatalogId(
   if (typeof item.sku === "string" && item.sku.trim()) {
     return item.sku.trim();
   }
-  return item.id ? String(item.id).trim() : "";
+  return "";
 }
 
 /**
@@ -204,15 +205,18 @@ export function purchase(
 
   if (!order.items || !order.items.length) return;
 
-  const contents = order.items.map((item) => {
-    const product = resolveProduct(item.id, products);
-    const catalogId = resolveItemCatalogId(item, products);
-    return {
-      id: catalogId,
-      quantity: item.qty || 1,
-      item_price: product ? productPrice(product) : 0
-    };
-  });
+  const contents = order.items
+    .map((item) => {
+      const product = resolveProduct(item.id, products);
+      const catalogId = resolveItemCatalogId(item, products);
+      if (!catalogId) return null;
+      return {
+        id: catalogId,
+        quantity: item.qty || 1,
+        item_price: product ? productPrice(product) : 0
+      };
+    })
+    .filter((c): c is NonNullable<typeof c> => Boolean(c));
 
   const contentIds = Array.from(new Set(contents.map((c) => c.id).filter(Boolean)));
   if (!contentIds.length) return;
