@@ -14,14 +14,14 @@ declare global {
 
 /**
  * Returns the exact canonical catalog identifier for a product matching Meta Catalog 1407431100959494.
- * Prefers product.sku because the existing Meta catalog uses SKU-based Content IDs (e.g. 'PAK-ZARQA-S-1' for ZARQAA).
- * Returns an empty string if no valid SKU is present to prevent polluting Meta Catalog with unmatched UUIDs or slugs.
+ * Uses product.sku exclusively because the Meta catalog is indexed by SKU (e.g. 'PAK-ZARQA-S-1').
+ * Returns "" for products without a SKU — the caller must guard on this and suppress the event.
+ * Never send DB UUIDs, slugs, or arbitrary strings as content_ids: they will not match the catalog.
  */
 export function getCatalogProductId(product?: Partial<Product> | null): string {
   if (!product) return "";
   const sku = typeof product.sku === "string" ? product.sku.trim() : "";
-  if (sku) return sku;
-  return "";
+  return sku;
 }
 
 /**
@@ -44,9 +44,9 @@ export function resolveProduct(
 
 /**
  * Resolves a cart/order line item to its canonical catalog product ID.
- * Finds the actual product record first to read its SKU,
- * and falls back to item.sku if present on the line.
- * Returns an empty string if no valid catalog SKU is resolved.
+ * Priority: product record's SKU → item's own SKU field.
+ * Returns "" when no SKU can be resolved — the caller must guard and suppress the event.
+ * Never falls back to item.id (a DB UUID): UUIDs do not match the Meta catalog.
  */
 export function resolveItemCatalogId(
   item: { id: string; sku?: string; [key: string]: any },
@@ -64,11 +64,16 @@ export function resolveItemCatalogId(
 }
 
 /**
- * Safe fbq wrapper. No-ops on the server, when the SDK is not loaded yet,
- * or when the pixel is not configured — analytics must never break the app.
+ * Safe fbq wrapper. No-ops on the server or when the pixel is not configured.
+ * With the synchronous queue stub installed in the root layout, window.fbq is
+ * always defined before any React useEffect can fire — this wrapper therefore
+ * never needs a retry. If fbq is somehow absent (e.g., a browser extension
+ * blocking the pixel), the call is silently dropped. Analytics must never
+ * throw or break the application.
  */
 function fbq(...args: any[]) {
-  if (typeof window === "undefined" || !window.fbq || !META_PIXEL_ID) return;
+  if (typeof window === "undefined" || !META_PIXEL_ID) return;
+  if (!window.fbq) return;
   window.fbq(...args);
 }
 

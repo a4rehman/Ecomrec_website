@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+﻿import type { Metadata } from "next";
 import { Playfair_Display, Poppins } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./providers";
@@ -110,6 +110,21 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             __html: `(function(){try{var d=localStorage.getItem("jahanara_dark_mode");if(d==="true"){document.documentElement.classList.add("dark");}}catch(e){}})();`
           }}
         />
+        {/*
+          Meta Pixel — synchronous queue stub.
+          Plain inline <script> (not Next.js <Script strategy>): runs before React
+          hydration so window.fbq is defined as a queuing function before any
+          useEffect fires. Events dispatched before fbevents.js finishes loading
+          are queued by the stub and replayed automatically when the SDK arrives.
+          The fbevents.js async <script> tag is injected by the stub itself.
+        */}
+        {process.env.NEXT_PUBLIC_META_PIXEL_ID && (
+          <script
+            dangerouslySetInnerHTML={{
+              __html: `!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init','${process.env.NEXT_PUBLIC_META_PIXEL_ID}');fbq('track','PageView');`
+            }}
+          />
+        )}
         <Providers>
           <Header />
           <CartDrawer />

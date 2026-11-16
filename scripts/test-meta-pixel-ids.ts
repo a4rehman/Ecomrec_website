@@ -1,23 +1,43 @@
+/**
+ * Meta Pixel Reliability Test Suite — Sawera Collection
+ *
+ * Covers all event types, edge cases, and reliability scenarios required by the
+ * Phase-2 audit. Run with:
+ *   npx tsx scripts/test-meta-pixel-ids.ts
+ *
+ * Tests do NOT deploy, modify DB records, or touch any Meta configuration.
+ */
+
 import assert from "node:assert/strict";
 import type { Product } from "../src/data/products";
 
 process.env.NEXT_PUBLIC_META_PIXEL_ID = "4542220069347599";
 
-console.log("--------------------------------------------------");
-console.log("Meta Pixel Catalog ID Verification Test Suite");
-console.log("--------------------------------------------------");
+console.log("==================================================");
+console.log("Meta Pixel Reliability Test Suite");
+console.log("==================================================");
 
-// Mock Window fbq tracker
-const capturedEvents: Array<{ event: string; payload: any }> = [];
+// ---------------------------------------------------------------------------
+// Test infrastructure — mock window + sessionStorage
+// ---------------------------------------------------------------------------
+
+type CapturedEvent = { event: string; payload: any };
+const capturedEvents: CapturedEvent[] = [];
+
+const sessionStore: Record<string, string> = {};
 
 (global as any).window = {
-  fbq: (action: string, event: string, payload: any) => {
-    if (action === "track") {
-      capturedEvents.push({ event, payload });
-    }
-  }
+  fbq: (action: string, event: string, payload?: any) => {
+    if (action === "track") capturedEvents.push({ event, payload: payload ?? null });
+  },
+  sessionStorage: {
+    getItem: (key: string) => sessionStore[key] ?? null,
+    setItem: (key: string, value: string) => { sessionStore[key] = value; },
+    removeItem: (key: string) => { delete sessionStore[key]; },
+  },
 };
 
+// Dynamic import AFTER window mock so the module captures the reference.
 const {
   getCatalogProductId,
   resolveProduct,
@@ -25,8 +45,12 @@ const {
   viewContent,
   addToCart,
   initiateCheckout,
-  purchase
-} = await import("../src/lib/metaPixel.ts");
+  purchase,
+} = await import("../src/lib/metaPixel");
+
+// ---------------------------------------------------------------------------
+// Catalog fixtures
+// ---------------------------------------------------------------------------
 
 const mockZarqaa: Product = {
   id: "7a89a3eb-690f-4364-9773-3d39c324878b",
@@ -35,6 +59,7 @@ const mockZarqaa: Product = {
   category: "Festive/Party Wear",
   brand: "Sawera Collection",
   price: 5580,
+  salePrice: 4950,   // on sale
   rating: 5,
   reviews: 12,
   colors: ["Black"],
@@ -43,7 +68,7 @@ const mockZarqaa: Product = {
   description: "Exquisite Festive/Party Wear Kurta Set",
   fabric: "Chiffon",
   stock: 10,
-  sku: "PAK-ZARQA-S-1"
+  sku: "PAK-ZARQA-S-1",
 };
 
 const mockDilara: Product = {
@@ -61,10 +86,10 @@ const mockDilara: Product = {
   description: "Ready to wear Kurta Set",
   fabric: "Cambric",
   stock: 10,
-  sku: "PAK-DILAR-S-0"
+  sku: "PAK-DILAR-S-0",
 };
 
-const mockProductWithoutSku: Product = {
+const mockNoSku: Product = {
   id: "legacy-uuid-1234-5678",
   slug: "legacy-item",
   name: "Legacy Item",
@@ -78,202 +103,428 @@ const mockProductWithoutSku: Product = {
   images: ["/images/legacy.webp"],
   description: "Legacy product without an assigned SKU",
   fabric: "Lawn",
-  stock: 5
+  stock: 5,
+  // sku intentionally absent
 };
 
-const catalog: Product[] = [mockZarqaa, mockDilara, mockProductWithoutSku];
+const catalog: Product[] = [mockZarqaa, mockDilara, mockNoSku];
 
-// 1. Test getCatalogProductId
-console.log("\n[Test 1] getCatalogProductId identifier resolution:");
-{
-  const zarqaaId = getCatalogProductId(mockZarqaa);
-  assert.equal(zarqaaId, "PAK-ZARQA-S-1", "ZARQAA must emit PAK-ZARQA-S-1");
-  console.log("  ✓ ZARQAA correctly returns SKU:", zarqaaId);
+// Helpers
+const clear = () => { capturedEvents.length = 0; };
+const clearSession = () => {
+  Object.keys(sessionStore).forEach(k => delete sessionStore[k]);
+};
 
-  const dilaraId = getCatalogProductId(mockDilara);
-  assert.equal(dilaraId, "PAK-DILAR-S-0", "DILARA must emit PAK-DILAR-S-0");
-  console.log("  ✓ DILARA correctly returns SKU:", dilaraId);
+let passed = 0;
+let failed = 0;
 
-  const noSkuId = getCatalogProductId(mockProductWithoutSku);
-  assert.equal(noSkuId, "", "Missing SKU must return empty string");
-  console.log("  ✓ Product without SKU correctly returns empty string");
-
-  const fallbackSlug = getCatalogProductId({ slug: "slug-only-product" });
-  assert.equal(fallbackSlug, "", "Product with slug only must return empty string");
-  console.log("  ✓ Product with slug only correctly returns empty string");
-
-  const nullId = getCatalogProductId(null);
-  assert.equal(nullId, "", "Null product must return empty string");
-  console.log("  ✓ Null product safely returns empty string");
+function test(name: string, fn: () => void) {
+  try {
+    fn();
+    console.log(`  ✅ ${name}`);
+    passed++;
+  } catch (err: any) {
+    console.error(`  ❌ ${name}`);
+    console.error(`     ${err.message}`);
+    failed++;
+  }
 }
 
-// 2. Test resolveProduct and resolveItemCatalogId
-console.log("\n[Test 2] resolveProduct and resolveItemCatalogId from cart/order schemas:");
-{
-  // Resolving by database UUID (what cart items store)
-  const resolvedByUuid = resolveProduct("7a89a3eb-690f-4364-9773-3d39c324878b", catalog);
-  assert.equal(resolvedByUuid?.name, "ZARQAA");
-  console.log("  ✓ Resolved ZARQAA from database UUID");
+// ===========================================================================
+// Test 1 — getCatalogProductId identifier resolution
+// ===========================================================================
+console.log("\n[Test 1] getCatalogProductId — SKU resolution and strict empty-string guards");
 
-  // Resolving by SKU
-  const resolvedBySku = resolveProduct("PAK-ZARQA-S-1", catalog);
-  assert.equal(resolvedBySku?.name, "ZARQAA");
-  console.log("  ✓ Resolved ZARQAA from SKU");
+test("Product with SKU returns SKU", () => {
+  assert.equal(getCatalogProductId(mockZarqaa), "PAK-ZARQA-S-1");
+});
+test("Product with different SKU returns its own SKU", () => {
+  assert.equal(getCatalogProductId(mockDilara), "PAK-DILAR-S-0");
+});
+test("Product without SKU returns empty string — MUST NOT send UUID to Meta", () => {
+  assert.equal(getCatalogProductId(mockNoSku), "");
+});
+test("Partial product with slug only returns empty string", () => {
+  assert.equal(getCatalogProductId({ slug: "slug-only" }), "");
+});
+test("Null product returns empty string", () => {
+  assert.equal(getCatalogProductId(null), "");
+});
+test("Undefined product returns empty string", () => {
+  assert.equal(getCatalogProductId(undefined), "");
+});
 
-  // Cart item containing only database UUID -> extracts SKU
-  const cartItem = { id: "7a89a3eb-690f-4364-9773-3d39c324878b", qty: 2 };
-  const catalogId = resolveItemCatalogId(cartItem, catalog);
-  assert.equal(catalogId, "PAK-ZARQA-S-1", "Cart item with UUID must resolve to product's SKU");
-  console.log("  ✓ Cart item with UUID '7a89a3eb...' resolved to catalog SKU:", catalogId);
+// ===========================================================================
+// Test 2 — resolveProduct
+// ===========================================================================
+console.log("\n[Test 2] resolveProduct — lookup by UUID, SKU, slug");
 
-  // Cart item without matching product in list, but has line SKU
-  const unlistedCartItemWithSku = { id: "unknown-id", sku: "CUSTOM-SKU-999", qty: 1 };
-  const customSkuCatalogId = resolveItemCatalogId(unlistedCartItemWithSku, catalog);
-  assert.equal(customSkuCatalogId, "CUSTOM-SKU-999");
-  console.log("  ✓ Cart item with line SKU fallback resolved to line SKU:", customSkuCatalogId);
+test("Resolves ZARQAA by DB UUID", () => {
+  assert.equal(resolveProduct("7a89a3eb-690f-4364-9773-3d39c324878b", catalog)?.name, "ZARQAA");
+});
+test("Resolves ZARQAA by SKU", () => {
+  assert.equal(resolveProduct("PAK-ZARQA-S-1", catalog)?.name, "ZARQAA");
+});
+test("Resolves ZARQAA by slug", () => {
+  assert.equal(resolveProduct("zarqaa", catalog)?.name, "ZARQAA");
+});
+test("Returns undefined for unknown ID", () => {
+  assert.equal(resolveProduct("does-not-exist", catalog), undefined);
+});
+test("Returns undefined for empty products array", () => {
+  assert.equal(resolveProduct("7a89a3eb-690f-4364-9773-3d39c324878b", []), undefined);
+});
 
-  // Cart item completely unknown -> safely returns empty string
-  const unknownCartItem = { id: "fallback-id-404", qty: 1 };
-  const fallbackId = resolveItemCatalogId(unknownCartItem, catalog);
-  assert.equal(fallbackId, "");
-  console.log("  ✓ Unknown cart item without SKU correctly returns empty string");
-}
+// ===========================================================================
+// Test 3 — resolveItemCatalogId
+// ===========================================================================
+console.log("\n[Test 3] resolveItemCatalogId — cart item → catalog SKU");
 
-// 3. Test ViewContent Event
-console.log("\n[Test 3] ViewContent Event:");
-{
-  capturedEvents.length = 0;
+test("Cart item with UUID resolves to product SKU", () => {
+  const id = resolveItemCatalogId({ id: "7a89a3eb-690f-4364-9773-3d39c324878b", qty: 1 }, catalog);
+  assert.equal(id, "PAK-ZARQA-S-1");
+});
+test("Cart item with line SKU (product not in catalog) uses line SKU", () => {
+  const id = resolveItemCatalogId({ id: "unknown-999", sku: "CUSTOM-SKU-999", qty: 1 }, catalog);
+  assert.equal(id, "CUSTOM-SKU-999");
+});
+test("Cart item for no-SKU product returns empty string — no UUID emitted", () => {
+  const id = resolveItemCatalogId({ id: mockNoSku.id, qty: 1 }, catalog);
+  assert.equal(id, "");
+});
+test("Fully unknown item with no SKU returns empty string", () => {
+  const id = resolveItemCatalogId({ id: "ghost-id-404", qty: 1 }, catalog);
+  assert.equal(id, "");
+});
+
+// ===========================================================================
+// Test 4 — fbq absent (SDK blocked by ad-blocker or not yet mounted)
+// ===========================================================================
+console.log("\n[Test 4] fbq absent — events silently dropped, app does not throw");
+
+test("ViewContent does not throw when window.fbq is undefined", () => {
+  clear();
+  const savedFbq = (global as any).window.fbq;
+  (global as any).window.fbq = undefined;
+  assert.doesNotThrow(() => viewContent(mockZarqaa));
+  assert.equal(capturedEvents.length, 0, "No event when fbq absent");
+  (global as any).window.fbq = savedFbq;
+});
+test("AddToCart does not throw when window.fbq is undefined", () => {
+  clear();
+  const savedFbq = (global as any).window.fbq;
+  (global as any).window.fbq = undefined;
+  assert.doesNotThrow(() => addToCart(mockZarqaa, 1));
+  assert.equal(capturedEvents.length, 0);
+  (global as any).window.fbq = savedFbq;
+});
+test("Purchase does not throw when window.fbq is undefined", () => {
+  clear();
+  const savedFbq = (global as any).window.fbq;
+  (global as any).window.fbq = undefined;
+  assert.doesNotThrow(() => purchase({ id: "SAW-NOFBQ", items: [{ id: mockZarqaa.id, sku: mockZarqaa.sku, qty: 1 }], total: 4950 }, catalog));
+  assert.equal(capturedEvents.length, 0);
+  (global as any).window.fbq = savedFbq;
+});
+
+// ===========================================================================
+// Test 5 — ViewContent payload
+// ===========================================================================
+console.log("\n[Test 5] ViewContent — payload verification");
+
+test("ViewContent fires for product with SKU", () => {
+  clear();
   viewContent(mockZarqaa);
   assert.equal(capturedEvents.length, 1);
-  const event = capturedEvents[0];
-  assert.equal(event.event, "ViewContent");
-  assert.equal(event.payload.content_type, "product");
-  assert.deepEqual(event.payload.content_ids, ["PAK-ZARQA-S-1"]);
-  assert.equal(event.payload.value, 5580);
-  assert.equal(event.payload.currency, "PKR");
-  console.log("  ✓ ViewContent emitted:", JSON.stringify(event.payload));
-}
+  const ev = capturedEvents[0];
+  assert.equal(ev.event, "ViewContent");
+  assert.equal(ev.payload.content_type, "product");
+  assert.deepEqual(ev.payload.content_ids, ["PAK-ZARQA-S-1"]);
+  assert.equal(ev.payload.value, 4950, "salePrice takes priority over price");
+  assert.equal(ev.payload.currency, "PKR");
+  assert.equal(ev.payload.content_name, "ZARQAA");
+});
+test("ViewContent does NOT fire for product without SKU", () => {
+  clear();
+  viewContent(mockNoSku);
+  assert.equal(capturedEvents.length, 0, "No event without SKU");
+});
 
-// 4. Test AddToCart Event
-console.log("\n[Test 4] AddToCart Event:");
-{
-  capturedEvents.length = 0;
-  addToCart(mockZarqaa, 2);
+// ===========================================================================
+// Test 6 — AddToCart payload
+// ===========================================================================
+console.log("\n[Test 6] AddToCart — payload verification");
+
+test("AddToCart fires for product with SKU (qty 1)", () => {
+  clear();
+  addToCart(mockZarqaa, 1);
   assert.equal(capturedEvents.length, 1);
-  const event = capturedEvents[0];
-  assert.equal(event.event, "AddToCart");
-  assert.equal(event.payload.content_type, "product");
-  assert.deepEqual(event.payload.content_ids, ["PAK-ZARQA-S-1"]);
-  assert.equal(event.payload.value, 5580 * 2);
-  assert.equal(event.payload.num_items, 2);
-  assert.equal(event.payload.currency, "PKR");
-  console.log("  ✓ AddToCart emitted:", JSON.stringify(event.payload));
-}
+  const ev = capturedEvents[0];
+  assert.equal(ev.event, "AddToCart");
+  assert.deepEqual(ev.payload.content_ids, ["PAK-ZARQA-S-1"]);
+  assert.equal(ev.payload.content_type, "product");
+  assert.equal(ev.payload.value, 4950 * 1, "value = salePrice × qty");
+  assert.equal(ev.payload.currency, "PKR");
+  assert.equal(ev.payload.num_items, 1);
+});
+test("AddToCart value scales correctly with qty 3", () => {
+  clear();
+  addToCart(mockDilara, 3);
+  const ev = capturedEvents[0];
+  assert.equal(ev.payload.value, 4950 * 3, "value = price × 3 (DILARA has no salePrice)");
+  assert.equal(ev.payload.num_items, 3);
+});
+test("AddToCart does NOT fire for product without SKU", () => {
+  clear();
+  addToCart(mockNoSku, 1);
+  assert.equal(capturedEvents.length, 0);
+});
 
-// 5. Test InitiateCheckout Event
-console.log("\n[Test 5] InitiateCheckout Event:");
-{
-  capturedEvents.length = 0;
-  // Cart items send database UUIDs (standard cart schema)
+// ===========================================================================
+// Test 7 — InitiateCheckout payload
+// ===========================================================================
+console.log("\n[Test 7] InitiateCheckout — payload verification");
+
+test("InitiateCheckout fires with correct catalog IDs and num_items", () => {
+  clear();
   const cart = [
     { id: "7a89a3eb-690f-4364-9773-3d39c324878b", qty: 1 },
-    { id: "9177e7e5-a870-4ebe-ab16-ddcac32222dc", qty: 2 }
+    { id: "9177e7e5-a870-4ebe-ab16-ddcac32222dc", qty: 2 },
   ];
-  initiateCheckout(cart, catalog, 5580 + 4950 * 2);
+  initiateCheckout(cart, catalog, 4950 + 4950 * 2);
   assert.equal(capturedEvents.length, 1);
-  const event = capturedEvents[0];
-  assert.equal(event.event, "InitiateCheckout");
-  assert.equal(event.payload.content_type, "product");
-  assert.deepEqual(event.payload.content_ids, ["PAK-ZARQA-S-1", "PAK-DILAR-S-0"]);
-  assert.equal(event.payload.num_items, 3);
-  assert.equal(event.payload.value, 15480);
-  assert.equal(event.payload.currency, "PKR");
-  console.log("  ✓ InitiateCheckout emitted:", JSON.stringify(event.payload));
-}
+  const ev = capturedEvents[0];
+  assert.equal(ev.event, "InitiateCheckout");
+  assert.equal(ev.payload.content_type, "product");
+  assert.deepEqual(ev.payload.content_ids, ["PAK-ZARQA-S-1", "PAK-DILAR-S-0"]);
+  assert.equal(ev.payload.num_items, 3);
+  assert.equal(ev.payload.currency, "PKR");
+  assert.equal(ev.payload.value, 14850);
+});
+test("InitiateCheckout with empty cart does not fire", () => {
+  clear();
+  initiateCheckout([], catalog, 0);
+  assert.equal(capturedEvents.length, 0);
+});
 
-// 6. Test Purchase Event
-console.log("\n[Test 6] Purchase Event:");
-{
-  capturedEvents.length = 0;
+// ===========================================================================
+// Test 8 — Purchase: successful COD order
+// ===========================================================================
+console.log("\n[Test 8] Purchase — successful COD order");
+
+test("Purchase fires for valid COD order", () => {
+  clear();
+  clearSession();
   const order = {
-    id: "SAW-TEST-999",
+    id: "SAW-COD-100001",
     items: [
-      { id: "7a89a3eb-690f-4364-9773-3d39c324878b", qty: 1 },
-      { id: "9177e7e5-a870-4ebe-ab16-ddcac32222dc", qty: 1 }
+      { id: "7a89a3eb-690f-4364-9773-3d39c324878b", qty: 1, sku: "PAK-ZARQA-S-1" },
+      { id: "9177e7e5-a870-4ebe-ab16-ddcac32222dc", qty: 2, sku: "PAK-DILAR-S-0" },
     ],
-    total: 10530
+    total: 14850,
   };
   purchase(order, catalog);
   assert.equal(capturedEvents.length, 1);
-  const event = capturedEvents[0];
-  assert.equal(event.event, "Purchase");
-  assert.equal(event.payload.content_type, "product");
-  assert.deepEqual(event.payload.content_ids, ["PAK-ZARQA-S-1", "PAK-DILAR-S-0"]);
-  assert.equal(event.payload.value, 10530);
-  assert.equal(event.payload.currency, "PKR");
-  assert.equal(event.payload.num_items, 2);
-  assert.deepEqual(event.payload.contents, [
-    { id: "PAK-ZARQA-S-1", quantity: 1, item_price: 5580 },
-    { id: "PAK-DILAR-S-0", quantity: 1, item_price: 4950 }
+  const ev = capturedEvents[0];
+  assert.equal(ev.event, "Purchase");
+  assert.equal(ev.payload.value, 14850);
+  assert.equal(ev.payload.currency, "PKR");
+  assert.deepEqual(ev.payload.content_ids, ["PAK-ZARQA-S-1", "PAK-DILAR-S-0"]);
+  assert.equal(ev.payload.num_items, 3);
+  assert.deepEqual(ev.payload.contents, [
+    { id: "PAK-ZARQA-S-1", quantity: 1, item_price: 4950 },  // salePrice
+    { id: "PAK-DILAR-S-0", quantity: 2, item_price: 4950 },  // regular price
   ]);
-  console.log("  ✓ Purchase emitted:", JSON.stringify(event.payload));
-}
+});
 
-// 7. Test Missing SKU Hardening (Never emit UUIDs, slugs, or empty strings to Meta)
-console.log("\n[Test 7] Missing SKU Hardening (No UUIDs/slugs/empty IDs emitted):");
-{
-  capturedEvents.length = 0;
-  // Product with no SKU should return ""
-  assert.equal(getCatalogProductId(mockProductWithoutSku), "");
-  assert.equal(resolveItemCatalogId({ id: mockProductWithoutSku.id }, catalog), "");
+// ===========================================================================
+// Test 9 — Purchase: successful bank/online payment order
+// ===========================================================================
+console.log("\n[Test 9] Purchase — successful bank/online payment order");
 
-  // Single product events must NOT fire when SKU cannot be resolved
-  viewContent(mockProductWithoutSku);
-  addToCart(mockProductWithoutSku, 1);
-  initiateCheckout([{ id: mockProductWithoutSku.id, qty: 1 }], catalog, 3500);
-  purchase({ id: "SAW-TEST-NOSKU", items: [{ id: mockProductWithoutSku.id, qty: 1 }], total: 3500 }, catalog);
-
-  assert.equal(capturedEvents.length, 0);
-  console.log("  ✓ No events emitted with UUIDs/slugs or empty IDs when SKU is missing");
-}
-
-// 8. Test Mixed Cart & Order (Valid SKU items retained, missing SKU items safely stripped)
-console.log("\n[Test 8] Mixed Cart & Order with Unresolved / SKU-less Items:");
-{
-  capturedEvents.length = 0;
-  const mixedCart = [
-    { id: "7a89a3eb-690f-4364-9773-3d39c324878b", qty: 1 }, // Zarqaa (has SKU)
-    { id: "unknown-uuid-9999", qty: 1 },                    // Unresolved item (no SKU)
-    { id: mockProductWithoutSku.id, qty: 2 }               // Catalog item without SKU
-  ];
-
-  initiateCheckout(mixedCart, catalog, 12000);
-  assert.equal(capturedEvents.length, 1);
-  const checkoutEvent = capturedEvents[0];
-  assert.equal(checkoutEvent.event, "InitiateCheckout");
-  assert.deepEqual(checkoutEvent.payload.content_ids, ["PAK-ZARQA-S-1"]);
-  assert.ok(!checkoutEvent.payload.content_ids.includes(""));
-  assert.ok(!checkoutEvent.payload.content_ids.includes("unknown-uuid-9999"));
-  assert.ok(!checkoutEvent.payload.content_ids.includes("legacy-uuid-1234-5678"));
-  console.log("  ✓ InitiateCheckout stripped unresolvable IDs and kept only valid catalog SKU:", checkoutEvent.payload.content_ids);
-
-  capturedEvents.length = 0;
-  const mixedOrder = {
-    id: "SAW-TEST-MIXED-1",
-    items: mixedCart,
-    total: 12000
+test("Purchase fires for valid bank transfer order with correct total", () => {
+  clear();
+  clearSession();
+  const order = {
+    id: "SAW-BANK-200001",
+    items: [{ id: "9177e7e5-a870-4ebe-ab16-ddcac32222dc", qty: 1, sku: "PAK-DILAR-S-0" }],
+    total: 4950,
   };
-  purchase(mixedOrder, catalog);
+  purchase(order, catalog);
   assert.equal(capturedEvents.length, 1);
-  const purchaseEvent = capturedEvents[0];
-  assert.equal(purchaseEvent.event, "Purchase");
-  assert.deepEqual(purchaseEvent.payload.content_ids, ["PAK-ZARQA-S-1"]);
-  assert.deepEqual(purchaseEvent.payload.contents, [
-    { id: "PAK-ZARQA-S-1", quantity: 1, item_price: 5580 }
-  ]);
-  console.log("  ✓ Purchase contents cleanly filtered out items without SKUs:", purchaseEvent.payload.contents);
-}
+  assert.equal(capturedEvents[0].event, "Purchase");
+  assert.equal(capturedEvents[0].payload.value, 4950);
+  assert.equal(capturedEvents[0].payload.currency, "PKR");
+  assert.deepEqual(capturedEvents[0].payload.content_ids, ["PAK-DILAR-S-0"]);
+});
 
-console.log("\n--------------------------------------------------");
-console.log("ALL TESTS PASSED SUCCESSFULLY! (8/8)");
-console.log("--------------------------------------------------");
+// ===========================================================================
+// Test 10 — Purchase deduplication: reload must NOT re-fire
+// ===========================================================================
+console.log("\n[Test 10] Purchase deduplication — reload protection via sessionStorage");
+
+test("Second call with same order ID does not fire Purchase again", () => {
+  clear();
+  clearSession();
+  const order = {
+    id: "SAW-RELOAD-100001",
+    items: [{ id: "7a89a3eb-690f-4364-9773-3d39c324878b", qty: 1, sku: "PAK-ZARQA-S-1" }],
+    total: 4950,
+  };
+  purchase(order, catalog);
+  assert.equal(capturedEvents.length, 1, "First purchase fires");
+  clear();
+  purchase(order, catalog);
+  assert.equal(capturedEvents.length, 0, "Reload must not fire Purchase again");
+});
+
+// ===========================================================================
+// Test 11 — Two separate orders in the same browser session both fire
+// ===========================================================================
+console.log("\n[Test 11] Two distinct orders in the same session — both must fire once");
+
+test("First distinct order fires Purchase", () => {
+  clear();
+  clearSession();
+  purchase({ id: "SAW-SESSION-A", items: [{ id: mockZarqaa.id, qty: 1, sku: mockZarqaa.sku }], total: 4950 }, catalog);
+  assert.equal(capturedEvents.length, 1);
+  assert.equal(capturedEvents[0].event, "Purchase");
+});
+test("Second distinct order fires Purchase (not suppressed by first)", () => {
+  clear();
+  // sessionStorage still has SAW-SESSION-A — but SAW-SESSION-B is new
+  purchase({ id: "SAW-SESSION-B", items: [{ id: mockDilara.id, qty: 1, sku: mockDilara.sku }], total: 4950 }, catalog);
+  assert.equal(capturedEvents.length, 1);
+  assert.equal(capturedEvents[0].event, "Purchase");
+});
+test("Reloading first order (SAW-SESSION-A) is suppressed after session B", () => {
+  clear();
+  purchase({ id: "SAW-SESSION-A", items: [{ id: mockZarqaa.id, qty: 1, sku: mockZarqaa.sku }], total: 4950 }, catalog);
+  assert.equal(capturedEvents.length, 0, "SAW-SESSION-A already tracked — no duplicate");
+});
+
+// ===========================================================================
+// Test 12 — Failed order must not fire Purchase
+// ===========================================================================
+console.log("\n[Test 12] Failed order — Purchase must NOT fire");
+
+test("Purchase with zero items does not fire", () => {
+  clear();
+  clearSession();
+  purchase({ id: "SAW-FAIL-001", items: [], total: 0 }, catalog);
+  assert.equal(capturedEvents.length, 0, "Empty items → no Purchase event");
+});
+test("Purchase with all no-SKU items does not fire", () => {
+  clear();
+  clearSession();
+  purchase(
+    { id: "SAW-FAIL-002", items: [{ id: mockNoSku.id, qty: 1 }], total: 3500 },
+    catalog
+  );
+  assert.equal(capturedEvents.length, 0, "No resolvable SKUs → no Purchase event");
+});
+
+// ===========================================================================
+// Test 13 — Mixed cart: valid and no-SKU items
+// ===========================================================================
+console.log("\n[Test 13] Mixed cart — SKU items kept, no-SKU items stripped");
+
+test("InitiateCheckout strips no-SKU items from content_ids", () => {
+  clear();
+  const mixed = [
+    { id: "7a89a3eb-690f-4364-9773-3d39c324878b", qty: 1 },  // has SKU
+    { id: mockNoSku.id, qty: 2 },                             // no SKU
+    { id: "ghost-id", qty: 1 },                               // unknown
+  ];
+  initiateCheckout(mixed, catalog, 12000);
+  assert.equal(capturedEvents.length, 1);
+  const ev = capturedEvents[0];
+  assert.deepEqual(ev.payload.content_ids, ["PAK-ZARQA-S-1"]);
+  assert.ok(!ev.payload.content_ids.includes(""), "No empty strings in content_ids");
+  assert.ok(!ev.payload.content_ids.includes(mockNoSku.id), "No UUID in content_ids");
+  assert.ok(!ev.payload.content_ids.includes("ghost-id"), "No ghost ID in content_ids");
+});
+test("Purchase with mixed cart keeps only SKU-matched items in contents", () => {
+  clear();
+  clearSession();
+  const mixed = {
+    id: "SAW-MIXED-001",
+    items: [
+      { id: "7a89a3eb-690f-4364-9773-3d39c324878b", qty: 1 },  // SKU: PAK-ZARQA-S-1
+      { id: mockNoSku.id, qty: 2 },                             // no SKU → stripped
+    ],
+    total: 12000,
+  };
+  purchase(mixed, catalog);
+  assert.equal(capturedEvents.length, 1);
+  const ev = capturedEvents[0];
+  assert.deepEqual(ev.payload.content_ids, ["PAK-ZARQA-S-1"]);
+  assert.deepEqual(ev.payload.contents, [{ id: "PAK-ZARQA-S-1", quantity: 1, item_price: 4950 }]);
+});
+
+// ===========================================================================
+// Test 14 — salePrice takes priority over price in item_price
+// ===========================================================================
+console.log("\n[Test 14] Price resolution — salePrice takes priority");
+
+test("Purchase item_price uses salePrice when set", () => {
+  clear();
+  clearSession();
+  purchase({ id: "SAW-SALE-001", items: [{ id: mockZarqaa.id, qty: 1, sku: mockZarqaa.sku }], total: 4950 }, catalog);
+  assert.equal(capturedEvents[0].payload.contents[0].item_price, 4950, "salePrice 4950, not price 5580");
+});
+test("Purchase item_price uses price when salePrice absent", () => {
+  clear();
+  clearSession();
+  purchase({ id: "SAW-NOSALE-001", items: [{ id: mockDilara.id, qty: 1, sku: mockDilara.sku }], total: 4950 }, catalog);
+  assert.equal(capturedEvents[0].payload.contents[0].item_price, 4950);
+});
+
+// ===========================================================================
+// Test 15 — Purchase with item SKU on cart line (catalog not yet loaded)
+// ===========================================================================
+console.log("\n[Test 15] Purchase with sku on cart item (empty products catalog)");
+
+test("Purchase fires via item.sku fallback when product catalog is empty", () => {
+  clear();
+  clearSession();
+  // Simulate the middleware firing before catalog hydration: state.products = []
+  const order = {
+    id: "SAW-EARLYLOAD-001",
+    items: [
+      { id: "7a89a3eb-690f-4364-9773-3d39c324878b", qty: 1, sku: "PAK-ZARQA-S-1" },
+    ],
+    total: 4950,
+  };
+  purchase(order, []); // empty catalog — falls back to item.sku
+  assert.equal(capturedEvents.length, 1);
+  const ev = capturedEvents[0];
+  assert.equal(ev.event, "Purchase");
+  assert.deepEqual(ev.payload.content_ids, ["PAK-ZARQA-S-1"]);
+  // item_price will be 0 because product can't be resolved from empty catalog
+  assert.equal(ev.payload.contents[0].item_price, 0, "item_price 0 when product not in catalog");
+});
+test("Purchase is suppressed when catalog empty AND item has no sku", () => {
+  clear();
+  clearSession();
+  const order = {
+    id: "SAW-NOSKU-EMPTY-001",
+    items: [{ id: "some-uuid-without-sku", qty: 1 }],  // no sku field
+    total: 3500,
+  };
+  purchase(order, []);
+  assert.equal(capturedEvents.length, 0, "No SKU anywhere → no event");
+});
+
+// ===========================================================================
+// Summary
+// ===========================================================================
+console.log("\n==================================================");
+if (failed === 0) {
+  console.log(`ALL ${passed} TESTS PASSED ✅`);
+} else {
+  console.log(`${passed} passed, ${failed} FAILED ❌`);
+}
+console.log("==================================================");
+
+if (failed > 0) process.exit(1);

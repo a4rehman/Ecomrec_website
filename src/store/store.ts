@@ -115,8 +115,9 @@ const commerceSlice = createSlice({
     viewProduct: (state, action: PayloadAction<string | Product>) => {
       const id = typeof action.payload === "string" ? action.payload : action.payload.id;
       state.recentlyViewed = [id, ...state.recentlyViewed.filter((item) => item !== id)].slice(0, 6);
-      if (typeof action.payload === "object" && action.payload && !state.products.some((p) => p.id === action.payload.id)) {
-        state.products.push(action.payload as Product);
+      const payload = action.payload;
+      if (typeof payload === "object" && payload !== null && !state.products.some((p) => p.id === (payload as Product).id)) {
+        state.products.push(payload as Product);
       }
     },
     toggleDarkMode: (state) => {

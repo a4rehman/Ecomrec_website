@@ -1,27 +1,21 @@
 "use client";
 
-import Script from "next/script";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { META_PIXEL_ID, pageView } from "@/lib/metaPixel";
 
-const PIXEL_SCRIPT = `!function(f,b,e,v,n,t,s)
-{if(f.fbq)return;n=f.fbq=function(){n.callMethod?
-n.callMethod.apply(n,arguments):n.queue.push(arguments)};
-if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
-n.queue=[];t=b.createElement(e);t.async=!0;
-t.src=v;s=b.getElementsByTagName(e)[0];
-s.parentNode.insertBefore(t,s)}(window, document,'script',
-'https://connect.facebook.net/en_US/fbevents.js');
-fbq('set', 'autoConfig', false, '${META_PIXEL_ID}');
-fbq('init', '${META_PIXEL_ID}');
-fbq('track', 'PageView');`;
-
 /**
- * Global Meta Pixel installation.
- * - Loads the base script lazily with `afterInteractive` (no render blocking).
- * - Fires the initial PageView inside the base script on first load.
- * - Fires PageView again on every client-side route change (no duplicates).
+ * Client-side Meta Pixel SPA navigator.
+ *
+ * The Meta Pixel base code (queue stub + fbq init + initial PageView) is
+ * installed as a synchronous inline <script> in the root layout (layout.tsx).
+ * That script runs before React hydration, so window.fbq is defined as a
+ * queuing stub before any useEffect can fire anywhere in the app.
+ *
+ * This component's sole responsibility is to fire PageView on every
+ * client-side route change that happens after the initial load.
+ * It deliberately skips its first render to avoid duplicating the PageView
+ * that the layout script already fired on initial load.
  */
 export function MetaPixel() {
   const pathname = usePathname();
@@ -29,13 +23,14 @@ export function MetaPixel() {
   const lastFired = useRef<string | null>(null);
 
   useEffect(() => {
-    // The base script already fires PageView once on initial load,
-    // so we skip the very first render to avoid a duplicate event.
+    // Skip the very first run: the inline layout script already fired PageView
+    // for the initial page load. Only fire for subsequent SPA navigations.
     if (firstRun.current) {
       firstRun.current = false;
       lastFired.current = pathname;
       return;
     }
+    // Guard against React StrictMode double-invoke and same-route re-renders.
     if (lastFired.current === pathname) return;
     lastFired.current = pathname;
     pageView();
@@ -43,22 +38,16 @@ export function MetaPixel() {
 
   if (!META_PIXEL_ID) return null;
 
+  // noscript fallback for non-JavaScript visitors.
   return (
-    <>
-      <Script
-        id="meta-pixel-base"
-        strategy="lazyOnload"
-        dangerouslySetInnerHTML={{ __html: PIXEL_SCRIPT }}
+    <noscript>
+      <img
+        height="1"
+        width="1"
+        style={{ display: "none" }}
+        src={`https://www.facebook.com/tr?id=${META_PIXEL_ID}&ev=PageView&noscript=1`}
+        alt=""
       />
-      <noscript>
-        <img
-          height="1"
-          width="1"
-          style={{ display: "none" }}
-          src={`https://www.facebook.com/tr?id=${META_PIXEL_ID}&ev=PageView&noscript=1`}
-          alt=""
-        />
-      </noscript>
-    </>
+    </noscript>
   );
 }
