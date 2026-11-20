@@ -1,6 +1,6 @@
 import { Prisma, Product as DbProduct } from "@prisma/client";
 import { unstable_cache } from "next/cache";
-import type { Product } from "@/data/products";
+import { type Product, resolveProductSizeChart } from "@/data/products";
 import { prisma } from "@/lib/db";
 
 function stringList(value: unknown): string[] {
@@ -70,6 +70,13 @@ export function toProduct(product: DbProduct): Product {
     sku: product.sku ?? undefined,
     tags,
     showSaleBadge: !isSaleBadgeHidden,
+    sizeChart: resolveProductSizeChart({
+      name: product.name,
+      category: product.category,
+      fabric: product.fabric,
+      sizes: stringList(product.sizes),
+      tags,
+    }),
   };
 }
 

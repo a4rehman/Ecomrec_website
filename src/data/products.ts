@@ -26,7 +26,126 @@ export type Product = {
   heroObjectPositionDesktop?: string;
   heroObjectPositionTablet?: string;
   heroObjectPositionMobile?: string;
+  sizeChart?: ProductSizeChart | null;
 };
+
+export type SizeChartMeasurement = {
+  label: string;
+  values: Record<string, number | string>;
+};
+
+export type SizeChartSection = {
+  title: string;
+  measurements: SizeChartMeasurement[];
+};
+
+export type ProductSizeChart = {
+  unit?: "in" | "cm";
+  sizes?: string[];
+  sections: SizeChartSection[];
+  note?: string;
+};
+
+/**
+ * Default reference measurements for Sawera Collection Kurta & Trouser suits.
+ * Sourced from standard luxury Pakistani couture tailoring standards.
+ */
+export const DEFAULT_KURTA_TROUSER_SIZE_CHART: ProductSizeChart = {
+  unit: "in",
+  sizes: ["S", "M", "L", "XL"],
+  sections: [
+    {
+      title: "Kurta",
+      measurements: [
+        { label: "Chest", values: { S: 19, M: 21, L: 23, XL: 24 } },
+        { label: "Hips", values: { S: 21, M: 22, L: 23, XL: 24 } },
+        { label: "Length", values: { S: 45, M: 45, L: 45, XL: 45 } },
+        { label: "Shoulder", values: { S: 13, M: 14, L: 14.5, XL: 15 } },
+        { label: "Sleeve Length", values: { S: 21, M: 21, L: 21, XL: 21 } },
+        { label: "Waist", values: { S: 18, M: 20, L: 22, XL: 23 } },
+      ],
+    },
+    {
+      title: "Trouser",
+      measurements: [
+        { label: "Hip", values: { S: 52, M: 52, L: 56, XL: 60 } },
+        { label: "Length", values: { S: 38, M: 38, L: 38, XL: 38 } },
+      ],
+    },
+  ],
+  note: "All measurements are in inches. Stitched garments may vary by ±0.5 inches due to manual craftsmanship.",
+};
+
+/**
+ * Resolves the appropriate size chart for a product.
+ * Respects individual product overrides, suppresses unstitched/non-apparel products,
+ * and provides verified reference measurements for stitched suits.
+ */
+export function resolveProductSizeChart(
+  product?: Partial<Product> | null
+): ProductSizeChart | null {
+  if (!product) return null;
+
+  // 1. Explicit override on the product object
+  if (product.sizeChart !== undefined) {
+    return product.sizeChart;
+  }
+
+  const tags = product.tags || [];
+
+  // 2. Explicit suppression tags
+  if (
+    tags.some(
+      (t) =>
+        t.toLowerCase() === "no-size-chart" ||
+        t.toLowerCase() === "unstitched" ||
+        t.toLowerCase() === "fabric-only"
+    )
+  ) {
+    return null;
+  }
+
+  // 3. Embedded JSON size chart in tags (e.g. tag starting with "sizechart:")
+  const sizeChartTag = tags.find((t) => t.startsWith("sizechart:"));
+  if (sizeChartTag) {
+    try {
+      const parsed = JSON.parse(sizeChartTag.slice("sizechart:".length));
+      if (parsed && Array.isArray(parsed.sections)) {
+        return parsed as ProductSizeChart;
+      }
+    } catch {
+      // ignore invalid json tag
+    }
+  }
+
+  // 4. Products without standard stitched size selections should not display misleading charts
+  const sizes = product.sizes || [];
+  const hasStitchedSizes = sizes.some((s) => {
+    const norm = String(s).trim().toUpperCase();
+    return ["XS", "S", "M", "L", "XL", "XXL", "2XL"].includes(norm);
+  });
+
+  if (!hasStitchedSizes) {
+    return null;
+  }
+
+  // 5. Unstitched, dupattas, shawls or accessories check
+  const lowerName = (product.name || "").toLowerCase();
+  const lowerCat = (product.category || "").toLowerCase();
+  const lowerFabric = (product.fabric || "").toLowerCase();
+  if (
+    lowerName.includes("unstitched") ||
+    lowerCat.includes("unstitched") ||
+    lowerFabric.includes("unstitched") ||
+    lowerName.includes("shawl") ||
+    lowerName.includes("dupatta only")
+  ) {
+    return null;
+  }
+
+  // 6. Stitched suits / Pret / Kurtas / Kaftans / Formals with S/M/L/XL sizes
+  return DEFAULT_KURTA_TROUSER_SIZE_CHART;
+}
 
 // No hardcoded static products. All products are managed dynamically via Admin and Database.
 export const products: Product[] = [];

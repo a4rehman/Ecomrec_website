@@ -2,8 +2,8 @@
 
 import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
-import { Heart, ZoomIn } from "lucide-react";
-import { Product } from "@/data/products";
+import { Heart, ZoomIn, Ruler } from "lucide-react";
+import { Product, resolveProductSizeChart } from "@/data/products";
 import { Button } from "@/components/ui/button";
 import { formatPrice, normalizeCategory } from "@/lib/utils";
 import { getProductPricing } from "@/lib/pricing";
@@ -15,6 +15,7 @@ import { useRouter } from "next/navigation";
 import { ProductCard } from "./product-card";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { ProductImageZoomModal } from "@/components/commerce/product-image-zoom-modal";
+import { SizeChartModal } from "@/components/commerce/size-chart-modal";
 import Link from "next/link";
 
 export function ProductDetailClient({ initialProduct, slug }: { initialProduct?: Product; slug: string }) {
@@ -68,6 +69,8 @@ function ProductDetailContent({ product, priceTier, products }: { product: Produ
   const [size, setSize] = useState(product.sizes[0]);
   const [color, setColor] = useState(product.colors[0]);
   const [isZoomOpen, setIsZoomOpen] = useState(false);
+  const [isSizeChartOpen, setIsSizeChartOpen] = useState(false);
+  const sizeChart = useMemo(() => resolveProductSizeChart(product), [product]);
   const dispatch = useDispatch();
   const wished = useSelector((s: RootState) => s.commerce.wishlist.includes(product.id));
   const recentlyViewedIds = useSelector((s: RootState) => s.commerce.recentlyViewed);
@@ -124,7 +127,20 @@ function ProductDetailContent({ product, priceTier, products }: { product: Produ
   const router = useRouter();
 
   const handleAddToCart = () => {
-    dispatch(addToCart({ id: product.id, sku: product.sku, qty: 1, size, color }));
+    const sellingPrice = pricing.salePrice ?? product.price;
+    dispatch(
+      addToCart({
+        id: product.id,
+        sku: product.sku,
+        name: product.name,
+        price: sellingPrice,
+        category: product.category,
+        qty: 1,
+        size,
+        color,
+        image: image || galleryImages[0],
+      })
+    );
     triggerCartToast({
       id: product.id,
       name: product.name,
@@ -137,7 +153,20 @@ function ProductDetailContent({ product, priceTier, products }: { product: Produ
   };
 
   const handleBuyNow = () => {
-    dispatch(addToCart({ id: product.id, sku: product.sku, qty: 1, size, color }));
+    const sellingPrice = pricing.salePrice ?? product.price;
+    dispatch(
+      addToCart({
+        id: product.id,
+        sku: product.sku,
+        name: product.name,
+        price: sellingPrice,
+        category: product.category,
+        qty: 1,
+        size,
+        color,
+        image: image || galleryImages[0],
+      })
+    );
     router.push("/checkout");
   };
 
@@ -254,7 +283,22 @@ function ProductDetailContent({ product, priceTier, products }: { product: Produ
           </div>
 
           <div className="mt-6">
-            <p className="mb-3 tracked-luxury text-xs">Size</p>
+            <div className="flex items-center justify-between mb-3">
+              <p className="tracked-luxury text-xs">Size</p>
+              {sizeChart && (
+                <button
+                  type="button"
+                  onClick={() => setIsSizeChartOpen(true)}
+                  className="inline-flex items-center gap-1.5 text-xs text-muted hover:text-foreground transition-colors cursor-pointer group focus-ring py-0.5"
+                  aria-label="Open size chart"
+                >
+                  <Ruler size={13} className="stroke-[1.75] text-accent group-hover:text-foreground transition-colors" />
+                  <span className="underline underline-offset-4 decoration-muted/40 group-hover:decoration-foreground font-medium">
+                    Size Chart
+                  </span>
+                </button>
+              )}
+            </div>
             <div className="flex flex-wrap gap-2">
               {product.sizes.map((s) => (
                 <button
@@ -352,6 +396,12 @@ function ProductDetailContent({ product, priceTier, products }: { product: Produ
         onClose={() => setIsZoomOpen(false)}
         images={galleryImages}
         initialIndex={galleryImages.indexOf(image) >= 0 ? galleryImages.indexOf(image) : 0}
+        productName={product.name}
+      />
+      <SizeChartModal
+        isOpen={isSizeChartOpen}
+        onClose={() => setIsSizeChartOpen(false)}
+        sizeChart={sizeChart}
         productName={product.name}
       />
     </section>
