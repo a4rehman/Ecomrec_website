@@ -25,7 +25,21 @@ export function ProductCard({ product }: { product: Product }) {
     const chosenSize = product.sizes?.[0] || "M";
     const chosenColor = product.colors?.[0] || "Standard";
 
-    dispatch(addToCart({ id: product.id, sku: product.sku, qty: 1, size: chosenSize, color: chosenColor }));
+    const sellingPrice = pricing.salePrice ?? product.price;
+
+    dispatch(
+      addToCart({
+        id: product.id,
+        sku: product.sku,
+        name: product.name,
+        price: sellingPrice,
+        category: product.category,
+        qty: 1,
+        size: chosenSize,
+        color: chosenColor,
+        image: primaryImage,
+      })
+    );
     triggerCartToast({
       id: product.id,
       name: product.name,

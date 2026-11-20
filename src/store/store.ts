@@ -17,6 +17,7 @@ export type Line = {
   lineTotal?: number;
   image?: string;
   sku?: string;
+  category?: string;
 };
 export type User = { id?: string; email: string; name: string; role: "admin" | "user" };
 export type Order = {

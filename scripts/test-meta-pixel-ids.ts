@@ -46,6 +46,7 @@ const {
   addToCart,
   initiateCheckout,
   purchase,
+  metaPixelMiddleware,
 } = await import("../src/lib/metaPixel");
 
 // ---------------------------------------------------------------------------
@@ -514,6 +515,228 @@ test("Purchase is suppressed when catalog empty AND item has no sku", () => {
   };
   purchase(order, []);
   assert.equal(capturedEvents.length, 0, "No SKU anywhere → no event");
+});
+
+// ===========================================================================
+// Test 16 — Production Reliability Gate: Minimal Runtime Fixes
+// ===========================================================================
+console.log("\n[Test 16] Production Reliability Gate — End-to-End Runtime Fixes");
+
+const { configureStore: createTestStore, createSlice: createTestSlice } = await import("@reduxjs/toolkit");
+
+function makeStore(initialProducts: Product[] = []) {
+  const slice = createTestSlice({
+    name: "commerce",
+    initialState: {
+      cart: [] as any[],
+      products: initialProducts,
+      wishlist: [] as string[],
+    },
+    reducers: {
+      addToCart: (state, action) => {
+        state.cart.push(action.payload);
+      },
+      createOrder: (state, action) => {
+        // order created
+      },
+    },
+  });
+  return createTestStore({
+    reducer: { commerce: slice.reducer },
+    middleware: (getDefault) => getDefault().concat(metaPixelMiddleware),
+  });
+}
+
+// 1. AddToCart when Redux products array is empty but payload SKU exists
+test("AddToCart fires when Redux products array is empty but payload SKU exists", () => {
+  clear();
+  const testStore = makeStore([]); // empty products
+  testStore.dispatch({
+    type: "commerce/addToCart",
+    payload: {
+      id: "prod-123",
+      sku: "PAK-ZARQA-S-1",
+      name: "ZARQAA",
+      price: 4950,
+      category: "Luxury Lawn",
+      qty: 1,
+    },
+  });
+  assert.equal(capturedEvents.length, 1);
+  assert.equal(capturedEvents[0].event, "AddToCart");
+  assert.deepEqual(capturedEvents[0].payload.content_ids, ["PAK-ZARQA-S-1"]);
+  assert.equal(capturedEvents[0].payload.value, 4950);
+  assert.equal(capturedEvents[0].payload.num_items, 1);
+});
+
+// 2. AddToCart when product SKU is missing (must NOT fire, zero events)
+test("AddToCart is suppressed when product SKU is missing", () => {
+  clear();
+  const testStore = makeStore([]);
+  testStore.dispatch({
+    type: "commerce/addToCart",
+    payload: {
+      id: "prod-no-sku",
+      sku: "", // or undefined
+      name: "No SKU Item",
+      price: 3500,
+      qty: 1,
+    },
+  });
+  assert.equal(capturedEvents.length, 0, "No event without SKU");
+});
+
+// 3. AddToCart from homepage product card (payload with id, sku, name, price, category)
+test("AddToCart from homepage product card fires correctly with complete metadata", () => {
+  clear();
+  const testStore = makeStore([]); // homepage starts with empty Redux products
+  testStore.dispatch({
+    type: "commerce/addToCart",
+    payload: {
+      id: "7a89a3eb-690f-4364-9773-3d39c324878b",
+      sku: "PAK-ZARQA-S-1",
+      name: "ZARQAA",
+      price: 4950,
+      category: "Luxury Lawn",
+      qty: 1,
+      size: "M",
+      color: "Black",
+      image: "/images/hero_lawn.png",
+    },
+  });
+  assert.equal(capturedEvents.length, 1);
+  const ev = capturedEvents[0];
+  assert.equal(ev.event, "AddToCart");
+  assert.deepEqual(ev.payload.content_ids, ["PAK-ZARQA-S-1"]);
+  assert.equal(ev.payload.content_name, "ZARQAA");
+  assert.equal(ev.payload.content_category, "Luxury Lawn");
+  assert.equal(ev.payload.value, 4950);
+  assert.equal(ev.payload.currency, "PKR");
+});
+
+// 4. AddToCart from product detail page (payload with id, sku, name, price, category, size, color)
+test("AddToCart from product detail page fires correctly with complete metadata", () => {
+  clear();
+  const testStore = makeStore([mockZarqaa]); // detail page has hydrated Zarqaa
+  testStore.dispatch({
+    type: "commerce/addToCart",
+    payload: {
+      id: mockZarqaa.id,
+      sku: mockZarqaa.sku,
+      name: mockZarqaa.name,
+      price: 4950,
+      category: mockZarqaa.category,
+      qty: 2,
+      size: "L",
+      color: "Black",
+      image: "/images/hero_lawn.png",
+    },
+  });
+  assert.equal(capturedEvents.length, 1);
+  const ev = capturedEvents[0];
+  assert.equal(ev.event, "AddToCart");
+  assert.deepEqual(ev.payload.content_ids, ["PAK-ZARQA-S-1"]);
+  assert.equal(ev.payload.value, 4950 * 2);
+  assert.equal(ev.payload.num_items, 2);
+});
+
+// 5. InitiateCheckout with empty Redux products and valid cart SKUs
+test("InitiateCheckout fires with empty Redux products and valid cart line SKUs", () => {
+  clear();
+  const cartWithSkus = [
+    { id: "uuid-1", sku: "PAK-ZARQA-S-1", name: "ZARQAA", qty: 1, price: 4950 },
+    { id: "uuid-2", sku: "PAK-DILAR-S-0", name: "DILARA", qty: 2, price: 4950 },
+  ];
+  initiateCheckout(cartWithSkus, [], 14850); // empty products array
+  assert.equal(capturedEvents.length, 1);
+  const ev = capturedEvents[0];
+  assert.equal(ev.event, "InitiateCheckout");
+  assert.deepEqual(ev.payload.content_ids, ["PAK-ZARQA-S-1", "PAK-DILAR-S-0"]);
+  assert.equal(ev.payload.content_name, "ZARQAA, DILARA");
+  assert.equal(ev.payload.num_items, 3);
+  assert.equal(ev.payload.value, 14850);
+  assert.equal(ev.payload.currency, "PKR");
+});
+
+// 6. Mixed cart containing valid and invalid SKU items (skips invalid, fires for valid)
+test("InitiateCheckout skips invalid items and fires for valid SKU items", () => {
+  clear();
+  const mixedCart = [
+    { id: "valid-1", sku: "PAK-ZARQA-S-1", name: "ZARQAA", qty: 1 },
+    { id: "invalid-2", sku: "", name: "No SKU Item", qty: 1 },
+  ];
+  initiateCheckout(mixedCart, [], 8450);
+  assert.equal(capturedEvents.length, 1);
+  const ev = capturedEvents[0];
+  assert.deepEqual(ev.payload.content_ids, ["PAK-ZARQA-S-1"]);
+  assert.equal(ev.payload.num_items, 1, "Only valid SKU item counted");
+});
+
+// 7. Purchase with valid order item SKUs and empty Redux products
+test("Purchase fires with valid order item SKUs and empty Redux products", () => {
+  clear();
+  clearSession();
+  const order = {
+    id: "SAW-EMPTY-PROD-001",
+    items: [
+      { id: "uuid-zarqaa", sku: "PAK-ZARQA-S-1", name: "ZARQAA", qty: 1, price: 4950 },
+      { id: "uuid-dilara", sku: "PAK-DILAR-S-0", name: "DILARA", qty: 2, price: 4950 },
+    ],
+    total: 14850,
+  };
+  purchase(order, []); // empty Redux products catalog
+  assert.equal(capturedEvents.length, 1);
+  const ev = capturedEvents[0];
+  assert.equal(ev.event, "Purchase");
+  assert.deepEqual(ev.payload.content_ids, ["PAK-ZARQA-S-1", "PAK-DILAR-S-0"]);
+  assert.equal(ev.payload.value, 14850);
+  assert.equal(ev.payload.currency, "PKR");
+  assert.equal(ev.payload.num_items, 3);
+  assert.deepEqual(ev.payload.contents, [
+    { id: "PAK-ZARQA-S-1", quantity: 1, item_price: 4950 },
+    { id: "PAK-DILAR-S-0", quantity: 2, item_price: 4950 },
+  ]);
+});
+
+// 8. Failed order does not fire Purchase
+test("Failed order with empty items does not fire Purchase", () => {
+  clear();
+  clearSession();
+  purchase({ id: "SAW-FAILED-ORDER", items: [], total: 0 }, []);
+  assert.equal(capturedEvents.length, 0, "Failed/empty order must not fire");
+});
+
+// 9. Two separate genuine orders do not suppress each other
+test("Two separate genuine orders in same session both fire once", () => {
+  clear();
+  clearSession();
+  const order1 = {
+    id: "SAW-ORDER-GENUINE-1",
+    items: [{ id: "1", sku: "PAK-ZARQA-S-1", qty: 1, price: 4950 }],
+    total: 4950,
+  };
+  const order2 = {
+    id: "SAW-ORDER-GENUINE-2",
+    items: [{ id: "2", sku: "PAK-DILAR-S-0", qty: 1, price: 4950 }],
+    total: 4950,
+  };
+  purchase(order1, []);
+  assert.equal(capturedEvents.length, 1, "Order 1 fires");
+  clear();
+  purchase(order2, []);
+  assert.equal(capturedEvents.length, 1, "Order 2 fires without being suppressed by Order 1");
+});
+
+// 10. Existing deduplication remains intact (page refresh)
+test("Existing deduplication remains intact on page refresh", () => {
+  clear();
+  const reloadOrder2 = {
+    id: "SAW-ORDER-GENUINE-2",
+    items: [{ id: "2", sku: "PAK-DILAR-S-0", qty: 1, price: 4950 }],
+    total: 4950,
+  };
+  purchase(reloadOrder2, []);
+  assert.equal(capturedEvents.length, 0, "Duplicate order ID is suppressed");
 });
 
 // ===========================================================================

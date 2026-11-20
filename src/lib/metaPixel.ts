@@ -52,13 +52,13 @@ export function resolveItemCatalogId(
   item: { id: string; sku?: string; [key: string]: any },
   products: Product[]
 ): string {
+  if (typeof item.sku === "string" && item.sku.trim()) {
+    return item.sku.trim();
+  }
   const product = resolveProduct(item.id, products);
   if (product) {
     const catalogId = getCatalogProductId(product);
     if (catalogId) return catalogId;
-  }
-  if (typeof item.sku === "string" && item.sku.trim()) {
-    return item.sku.trim();
   }
   return "";
 }
@@ -99,19 +99,41 @@ export function viewContent(product: Product) {
   });
 }
 
+export type AddToCartItem =
+  | Product
+  | {
+      id: string;
+      sku?: string;
+      name?: string;
+      category?: string;
+      price?: number;
+      salePrice?: number;
+    };
+
 /** Standard Meta `AddToCart` event. */
-export function addToCart(product: Product, quantity = 1) {
-  const contentId = getCatalogProductId(product);
+export function addToCart(productOrItem: AddToCartItem, quantity = 1) {
+  let contentId = "";
+  if ("sku" in productOrItem && typeof productOrItem.sku === "string") {
+    contentId = productOrItem.sku.trim();
+  }
   if (!contentId) return;
+
+  const quantityNum = Math.max(1, Number(quantity) || 1);
+  const name = productOrItem.name || "Product";
+  const category = "category" in productOrItem && productOrItem.category ? productOrItem.category : "Luxury Lawn";
+  const unitPrice =
+    "salePrice" in productOrItem && typeof productOrItem.salePrice === "number" && productOrItem.salePrice > 0
+      ? productOrItem.salePrice
+      : (typeof productOrItem.price === "number" ? productOrItem.price : 0);
 
   fbq("track", "AddToCart", {
     content_type: "product",
     content_ids: [contentId],
-    content_name: product.name,
-    content_category: product.category,
-    value: productPrice(product) * quantity,
+    content_name: name,
+    content_category: category,
+    value: unitPrice * quantityNum,
     currency: CURRENCY,
-    num_items: quantity
+    num_items: quantityNum
   });
 }
 
@@ -139,7 +161,7 @@ export function search(query: string) {
 
 /** Standard Meta `InitiateCheckout` event. */
 export function initiateCheckout(
-  cart: { id: string; qty: number; sku?: string }[],
+  cart: { id: string; qty: number; sku?: string; name?: string; price?: number }[],
   products: Product[],
   value: number
 ) {
@@ -150,22 +172,23 @@ export function initiateCheckout(
     const contentId = resolveItemCatalogId(item, products);
     return {
       contentId,
-      name: product?.name,
+      name: product?.name || item.name,
       qty: item.qty || 1
     };
   });
 
-  const contentIds = Array.from(new Set(resolvedItems.map((i) => i.contentId).filter(Boolean)));
+  const validItems = resolvedItems.filter((i) => Boolean(i.contentId));
+  const contentIds = Array.from(new Set(validItems.map((i) => i.contentId)));
   if (!contentIds.length) return;
 
   fbq("track", "InitiateCheckout", {
     content_type: "product",
     content_ids: contentIds,
-    content_name: resolvedItems
+    content_name: validItems
       .map((i) => i.name)
       .filter(Boolean)
       .join(", "),
-    num_items: cart.reduce((total, i) => total + (i.qty || 1), 0),
+    num_items: validItems.reduce((total, i) => total + (i.qty || 1), 0),
     value,
     currency: CURRENCY
   });
@@ -201,7 +224,7 @@ function markPurchaseTracked(orderId?: string): void {
 
 /** Standard Meta `Purchase` event with product-level contents and order-level idempotency. */
 export function purchase(
-  order: { id?: string; items: { id: string; qty: number; sku?: string }[]; total: number },
+  order: { id?: string; items: { id: string; qty: number; sku?: string; price?: number; name?: string }[]; total: number },
   products: Product[]
 ) {
   if (order.id && isPurchaseTracked(order.id)) {
@@ -215,10 +238,11 @@ export function purchase(
       const product = resolveProduct(item.id, products);
       const catalogId = resolveItemCatalogId(item, products);
       if (!catalogId) return null;
+      const itemPrice = product ? productPrice(product) : (typeof item.price === "number" ? item.price : 0);
       return {
         id: catalogId,
         quantity: item.qty || 1,
-        item_price: product ? productPrice(product) : 0
+        item_price: itemPrice
       };
     })
     .filter((c): c is NonNullable<typeof c> => Boolean(c));
@@ -232,10 +256,10 @@ export function purchase(
     currency: CURRENCY,
     content_ids: contentIds,
     content_name: order.items
-      .map((item) => resolveProduct(item.id, products)?.name)
+      .map((item) => resolveProduct(item.id, products)?.name || item.name)
       .filter(Boolean)
       .join(", "),
-    num_items: order.items.reduce((total, i) => total + (i.qty || 1), 0),
+    num_items: contents.reduce((total, i) => total + (i.quantity || 1), 0),
     contents
   });
 
@@ -279,10 +303,30 @@ export const metaPixelMiddleware: Middleware =
       }).commerce;
 
       if (type === "commerce/addToCart") {
-        const payload = (action as { payload: { id: string; qty: number; sku?: string } }).payload;
+        const payload = (action as {
+          payload: {
+            id: string;
+            qty: number;
+            sku?: string;
+            name?: string;
+            price?: number;
+            category?: string;
+          };
+        }).payload;
         const product = resolveProduct(payload.id, state.products);
         if (product) {
           addToCart(product, payload.qty || 1);
+        } else if (payload && typeof payload.sku === "string" && payload.sku.trim()) {
+          addToCart(
+            {
+              id: payload.id,
+              sku: payload.sku,
+              name: payload.name || "Product",
+              category: payload.category || "Luxury Lawn",
+              price: payload.price || 0,
+            },
+            payload.qty || 1
+          );
         }
       } else if (type === "commerce/toggleWishlist") {
         const id = (action as { payload: string }).payload;
