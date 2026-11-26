@@ -4,6 +4,7 @@ import { Product } from "@/data/products";
 import { ProductDetailClient } from "@/components/commerce/product-detail-client";
 import { breadcrumbSchema, productFaqSchema, productSchema, SITE_URL } from "@/lib/seo";
 import { findProduct } from "@/lib/product-service";
+import { getProductPricing } from "@/lib/pricing";
 
 export const dynamic = "force-dynamic";
 export const dynamicParams = true;
@@ -20,6 +21,10 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const rawImage = product.images[0] || "/images/hero_lawn.png";
   const image = rawImage.startsWith("http") ? rawImage : `${SITE_URL}${rawImage}`;
   const description = `${product.name} by ${product.brand} - ${product.description.slice(0, 150)}. Available in ${product.colors.join(", ")}. ${product.fabric}. Free delivery across Pakistan.`;
+  const pricing = getProductPricing(product);
+  const currentPrice = pricing.salePrice;
+  const canonicalId = (product.sku && product.sku.trim()) || product.slug;
+  const availabilityOg = product.stock > 0 ? "in stock" : "out of stock";
 
   return {
     title: product.name,
@@ -39,6 +44,18 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
       title: `${product.name} | Sawera Collection`,
       description,
       images: [image]
+    },
+    other: {
+      "product:retailer_item_id": canonicalId,
+      "product:price:amount": String(currentPrice),
+      "product:price:currency": "PKR",
+      "product:availability": availabilityOg,
+      "product:condition": "new",
+      "product:brand": product.brand || "Sawera Collection",
+      "product:item_group_id": product.slug,
+      "og:price:amount": String(currentPrice),
+      "og:price:currency": "PKR",
+      "og:availability": availabilityOg,
     }
   };
 }
@@ -48,10 +65,14 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   const product = await getProductBySlug(slug);
   if (!product) notFound();
 
-  const jsonLd = {
+  const pricing = getProductPricing(product);
+  const currentPrice = pricing.salePrice;
+  const canonicalId = (product.sku && product.sku.trim()) || product.slug;
+  const availabilityOg = product.stock > 0 ? "in stock" : "out of stock";
+
+  const supplementalJsonLd = {
     "@context": "https://schema.org",
     "@graph": [
-      productSchema(product),
       productFaqSchema(product),
       breadcrumbSchema([
         { name: "Home", path: "/" },
@@ -64,7 +85,28 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
 
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      {/* Explicit Open Graph Product Microdata for Meta Catalog Crawler */}
+      <meta property="og:type" content="product" />
+      <meta property="product:retailer_item_id" content={canonicalId} />
+      <meta property="product:price:amount" content={String(currentPrice)} />
+      <meta property="product:price:currency" content="PKR" />
+      <meta property="product:availability" content={availabilityOg} />
+      <meta property="product:condition" content="new" />
+      <meta property="product:brand" content={product.brand || "Sawera Collection"} />
+      <meta property="product:item_group_id" content={product.slug} />
+
+      {/* Primary Standalone Schema.org Product Structured Data */}
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(productSchema(product)) }}
+      />
+
+      {/* Supplemental FAQ & Breadcrumb Structured Data */}
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(supplementalJsonLd) }}
+      />
+
       <ProductDetailClient initialProduct={product} slug={slug} />
     </>
   );

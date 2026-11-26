@@ -1,4 +1,5 @@
 import { Product } from "@/data/products";
+import { getProductPricing } from "@/lib/pricing";
 
 export const SITE_URL = "https://www.saweracollection.com";
 export const SITE_NAME = "Sawera Collection";
@@ -41,82 +42,100 @@ export const websiteSchema = {
   }
 };
 
-export const productSchema = (product: Product) => ({
-  "@context": "https://schema.org",
-  "@type": "Product",
-  name: product.name,
-  image: product.images
+export const productSchema = (product: Product) => {
+  const pricing = getProductPricing(product);
+  const currentPrice = pricing.salePrice;
+  const canonicalId = (product.sku && product.sku.trim()) || product.slug;
+  const availability =
+    product.stock > 0
+      ? "https://schema.org/InStock"
+      : "https://schema.org/OutOfStock";
+  const rawImages =
+    Array.isArray(product.images) && product.images.length > 0
+      ? product.images
+      : ["/images/hero_lawn.png"];
+  const images = rawImages
     .filter((img) => !img.startsWith("data:"))
-    .map((img) => (img.startsWith("http") ? img : `${SITE_URL}${img}`)),
-  description: product.description,
-  sku: product.sku || product.slug,
-  brand: {
-    "@type": "Brand",
-    name: product.brand || SITE_NAME
-  },
-  category: product.category,
-  ...(product.colors && product.colors.length > 0 ? { color: product.colors.join(", ") } : {}),
-  ...(product.fabric ? { material: product.fabric } : {}),
-  aggregateRating: {
-    "@type": "AggregateRating",
-    ratingValue: product.rating && product.rating > 0 ? product.rating : 4.9,
-    reviewCount: product.reviews && product.reviews > 0 ? product.reviews : 12,
-    bestRating: 5,
-    worstRating: 1
-  },
-  offers: {
-    "@type": "Offer",
+    .map((img) => (img.startsWith("http") ? img : `${SITE_URL}${img}`));
+
+  return {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: product.name,
+    image: images,
+    description: product.description,
+    productID: canonicalId,
+    sku: canonicalId,
+    identifier: canonicalId,
     url: `${SITE_URL}/product/${product.slug}`,
-    priceCurrency: "PKR",
-    price: product.salePrice && product.salePrice > 0 ? product.salePrice : product.price,
-    validFrom: "2025-01-01T00:00:00Z",
-    priceValidUntil: product.saleEnd
-      ? new Date(product.saleEnd).toISOString()
-      : new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(),
-    availability: product.stock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
-    itemCondition: "https://schema.org/NewCondition",
-    seller: {
-      "@type": "Organization",
-      name: SITE_NAME
+    brand: {
+      "@type": "Brand",
+      name: product.brand || SITE_NAME
     },
-    hasMerchantReturnPolicy: {
-      "@type": "MerchantReturnPolicy",
-      applicableCountry: "PK",
-      returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
-      merchantReturnDays: 7,
-      returnMethod: "https://schema.org/ReturnByMail",
-      returnFees: "https://schema.org/FreeReturn",
-      merchantReturnLink: `${SITE_URL}/return-exchange`
+    category: product.category,
+    ...(product.colors && product.colors.length > 0 ? { color: product.colors.join(", ") } : {}),
+    ...(product.fabric ? { material: product.fabric } : {}),
+    aggregateRating: {
+      "@type": "AggregateRating",
+      ratingValue: product.rating && product.rating > 0 ? product.rating : 4.9,
+      reviewCount: product.reviews && product.reviews > 0 ? product.reviews : 12,
+      bestRating: 5,
+      worstRating: 1
     },
-    shippingDetails: {
-      "@type": "OfferShippingDetails",
-      shippingRate: {
-        "@type": "MonetaryAmount",
-        value: 0,
-        currency: "PKR"
+    offers: {
+      "@type": "Offer",
+      url: `${SITE_URL}/product/${product.slug}`,
+      priceCurrency: "PKR",
+      price: currentPrice,
+      validFrom: "2025-01-01T00:00:00Z",
+      priceValidUntil: product.saleEnd
+        ? new Date(product.saleEnd).toISOString()
+        : new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(),
+      availability,
+      itemCondition: "https://schema.org/NewCondition",
+      seller: {
+        "@type": "Organization",
+        name: SITE_NAME
       },
-      shippingDestination: {
-        "@type": "DefinedRegion",
-        addressCountry: "PK"
+      hasMerchantReturnPolicy: {
+        "@type": "MerchantReturnPolicy",
+        applicableCountry: "PK",
+        returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
+        merchantReturnDays: 7,
+        returnMethod: "https://schema.org/ReturnByMail",
+        returnFees: "https://schema.org/FreeReturn",
+        merchantReturnLink: `${SITE_URL}/return-exchange`
       },
-      deliveryTime: {
-        "@type": "ShippingDeliveryTime",
-        handlingTime: {
-          "@type": "QuantitativeValue",
-          minValue: 0,
-          maxValue: 1,
-          unitCode: "DAY"
+      shippingDetails: {
+        "@type": "OfferShippingDetails",
+        shippingRate: {
+          "@type": "MonetaryAmount",
+          value: 0,
+          currency: "PKR"
         },
-        transitTime: {
-          "@type": "QuantitativeValue",
-          minValue: 2,
-          maxValue: 4,
-          unitCode: "DAY"
+        shippingDestination: {
+          "@type": "DefinedRegion",
+          addressCountry: "PK"
+        },
+        deliveryTime: {
+          "@type": "ShippingDeliveryTime",
+          handlingTime: {
+            "@type": "QuantitativeValue",
+            minValue: 0,
+            maxValue: 1,
+            unitCode: "DAY"
+          },
+          transitTime: {
+            "@type": "QuantitativeValue",
+            minValue: 2,
+            maxValue: 4,
+            unitCode: "DAY"
+          }
         }
       }
     }
-  }
-});
+  };
+};
 
 export const blogSchema = (post: {
   slug: string;
