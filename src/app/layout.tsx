@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Playfair_Display, Poppins } from "next/font/google";
+// Font imports removed to avoid external fetch failures; using system fonts.
 import "./globals.css";
 import { Providers } from "./providers";
 import { Header } from "@/components/layout/header";
@@ -17,20 +17,9 @@ import {
 } from "@/components/layout/google-tag-manager";
 import { localBusinessSchema, organizationSchema, websiteSchema } from "@/lib/seo";
 
-const sans = Poppins({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-sans",
-  display: "swap",
-  preload: true
-});
-const serif = Playfair_Display({
-  subsets: ["latin"],
-  weight: ["400", "600", "700"],
-  variable: "--font-serif",
-  display: "swap",
-  preload: true
-});
+// Define empty CSS variables for font families; fallback to system fonts.
+const sans = { variable: "" } as any;
+const serif = { variable: "" } as any;
 
 const siteUrl = "https://www.saweracollection.com";
 
