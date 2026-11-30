@@ -199,28 +199,12 @@ export const collectionSchema = (name: string, description: string, url: string,
 
 export const localBusinessSchema = {
   "@context": "https://schema.org",
-  "@type": "LocalBusiness",
-  name: SITE_NAME,
-  url: SITE_URL,
-  telephone: "+92 306 6378857",
-  email: "support@saweracollection.com",
-  address: {
-    "@type": "PostalAddress",
-    streetAddress: "123 Fashion Street",
-    addressLocality: "Lahore",
-    addressRegion: "Punjab",
-    postalCode: "54000",
-    addressCountry: "PK"
-  },
-  // existing fields follow ...
-  "@context": "https://schema.org",
   "@type": "ClothingStore",
   name: SITE_NAME,
   url: SITE_URL,
   logo: `${SITE_URL}/sawera-logo.png`,
   image: `${SITE_URL}/og-image.jpg`,
-  description:
-    "Premium women's fashion store in Lahore, Pakistan — luxury lawn, embroidered suits, festive chiffon and bridal wear with nationwide delivery.",
+  description: "Premium women's fashion store in Lahore, Pakistan — luxury lawn, embroidered suits, festive chiffon and bridal wear with nationwide delivery.",
   address: {
     "@type": "PostalAddress",
     streetAddress: "88-B Block, Gulberg III",
