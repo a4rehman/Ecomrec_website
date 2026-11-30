@@ -1,4 +1,4 @@
-﻿import type { Metadata } from "next";
+import type { Metadata } from "next";
 import { Playfair_Display, Poppins } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./providers";
@@ -131,7 +131,28 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           <CartToast />
           <main>{children}</main>
           <Footer />
-          <Analytics />
+          {/* Register WebMCP tool for agents */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){
+              if (navigator.modelContext && typeof navigator.modelContext.registerTool === 'function'){
+                navigator.modelContext.registerTool({
+                  name: 'sawera-product-lookup',
+                  description: 'Lookup Sawera product data by SKU or slug',
+                  inputSchema: {
+                    type: 'object',
+                    properties: { identifier: {type:'string', description:'SKU or slug'} },
+                    required: ['identifier']
+                  },
+                  async execute({ identifier }) {
+                    const res = await fetch('/api/mcp/product?i=' + encodeURIComponent(identifier));
+                    return await res.json();
+                  }
+                });
+              }
+            })();`
+          }}
+        />
           <MetaPixel />
           <AnalyticsScripts />
           <ElevenLabsAgent />

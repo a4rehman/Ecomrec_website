@@ -1,0 +1,6 @@
+Sawera Collection – Pakistani women’s fashion e‑commerce
+Home: https://www.saweracollection.com/
+Shop: https://www.saweracollection.com/shop
+Products (JSON‑LD): https://www.saweracollection.com/product/{slug}
+Markdown homepage: https://www.saweracollection.com/index.md
+MCP endpoint: https://www.saweracollection.com/api/mcp

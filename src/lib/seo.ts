@@ -45,7 +45,10 @@ export const websiteSchema = {
 export const productSchema = (product: Product) => {
   const pricing = getProductPricing(product);
   const currentPrice = pricing.salePrice;
-  const canonicalId = (product.sku && product.sku.trim()) || product.slug;
+  const canonicalSku =
+    typeof product.sku === "string" && product.sku.trim().length > 0
+      ? product.sku.trim()
+      : undefined;
   const availability =
     product.stock > 0
       ? "https://schema.org/InStock"
@@ -64,9 +67,13 @@ export const productSchema = (product: Product) => {
     name: product.name,
     image: images,
     description: product.description,
-    productID: canonicalId,
-    sku: canonicalId,
-    identifier: canonicalId,
+    ...(canonicalSku
+      ? {
+          productID: canonicalSku,
+          sku: canonicalSku,
+          identifier: canonicalSku,
+        }
+      : {}),
     url: `${SITE_URL}/product/${product.slug}`,
     brand: {
       "@type": "Brand",
@@ -191,6 +198,21 @@ export const collectionSchema = (name: string, description: string, url: string,
 });
 
 export const localBusinessSchema = {
+  "@context": "https://schema.org",
+  "@type": "LocalBusiness",
+  name: SITE_NAME,
+  url: SITE_URL,
+  telephone: "+92 306 6378857",
+  email: "support@saweracollection.com",
+  address: {
+    "@type": "PostalAddress",
+    streetAddress: "123 Fashion Street",
+    addressLocality: "Lahore",
+    addressRegion: "Punjab",
+    postalCode: "54000",
+    addressCountry: "PK"
+  },
+  // existing fields follow ...
   "@context": "https://schema.org",
   "@type": "ClothingStore",
   name: SITE_NAME,

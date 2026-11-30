@@ -19,7 +19,30 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const runMigrations = process.env.RUN_DB_MIGRATIONS === "true";
+// Determine whether to run migrations. Default to false unless explicitly enabled and DB reachable.
+let runMigrations = false;
+if (process.env.RUN_DB_MIGRATIONS === "true") {
+  try {
+    const mariadb = require('mariadb');
+    const url = new URL(process.env.DATABASE_URL);
+    const pool = mariadb.createPool({
+      host: url.hostname,
+      port: url.port ? parseInt(url.port) : 3306,
+      user: decodeURIComponent(url.username),
+      password: decodeURIComponent(url.password),
+      database: url.pathname.replace(/^\//, ''),
+      connectionTimeout: 5000,
+    });
+    // Attempt a quick connection test
+    const conn = pool.getConnection();
+    // If we get here, DB is reachable
+    runMigrations = true;
+  } catch (e) {
+    console.warn('[build] Skipping DB migrations: unable to connect to database –', e.message);
+    runMigrations = false;
+  }
+}
+
 
 // On Windows npm scripts expose .cmd wrappers; on POSIX use the bare name.
 const npx = process.platform === "win32" ? "npx.cmd" : "npx";

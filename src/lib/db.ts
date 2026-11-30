@@ -22,6 +22,8 @@ function parseDbUrl(urlStr: string): mariadb.PoolConfig {
       password: password,
       database: url.pathname ? url.pathname.replace(/^\//, "") : undefined,
       connectTimeout: 10000,
+      // Hostinger remote connections often require TLS; disabling strict verification works for testing
+      ssl: { rejectUnauthorized: false },
     };
   } catch {
     return { host: "localhost", port: 3306, connectTimeout: 10000 };

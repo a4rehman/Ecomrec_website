@@ -1,0 +1,6 @@
+{
+  "name": "Sawera Collection",
+  "version": "1.0.0",
+  "endpoint": "https://www.saweracollection.com/api/mcp",
+  "capabilities": ["search", "productLookup", "priceQuery"]
+}
