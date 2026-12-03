@@ -4,6 +4,7 @@ import { isValidEmail, normalizeEmail, validatePassword } from "@/lib/auth-valid
 import { prisma } from "@/lib/db";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { ApiResponse } from "@/types/auth";
+import { validateOrigin } from "@/lib/csrf";
 
 export async function POST(request: NextRequest) {
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0] || "local";
@@ -14,6 +15,11 @@ export async function POST(request: NextRequest) {
       { ok: false, message: `Too many reset attempts. Try again in ${rateLimit.retryAfterSeconds} seconds.` },
       { status: 429 }
     );
+  }
+
+  // CSRF: Validate Origin/Referer
+  if (!validateOrigin(request)) {
+    return NextResponse.json<ApiResponse>({ ok: false, message: "Untrusted origin." }, { status: 403 });
   }
 
   try {

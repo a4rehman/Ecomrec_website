@@ -41,9 +41,8 @@ function createPrismaClient(): PrismaClient {
     const adapter = new PrismaMariaDb(pool);
     return new PrismaClient({ adapter });
   } catch (error) {
-    console.error("[db] Error creating Prisma MariaDB adapter:", error);
-    const adapter = new PrismaMariaDb(databaseUrl);
-    return new PrismaClient({ adapter });
+    console.error("[db] Fatal: Cannot create MariaDB adapter:", error instanceof Error ? error.message : String(error));
+    throw error;
   }
 }
 

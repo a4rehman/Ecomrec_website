@@ -5,6 +5,7 @@ import { listProducts, normalizeCategory, productWriteData, safeDatabaseMessage,
 import { getProductPricing } from "@/lib/pricing";
 import { requireAdminSession } from "@/lib/admin-session";
 import { prisma } from "@/lib/db";
+import { validateOrigin, validateCsrfToken, CSRF_HEADER_NAME } from "@/lib/csrf";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -60,6 +61,20 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    // CSRF: Validate Origin/Referer
+    if (!validateOrigin(request)) {
+      return NextResponse.json({ ok: false, message: "Untrusted origin." }, { status: 403 });
+    }
+
+    // CSRF: Validate token for admin mutations
+    const token = request.headers.get(CSRF_HEADER_NAME);
+    if (!validateCsrfToken(request, token)) {
+      return NextResponse.json(
+        { ok: false, message: "Invalid or missing CSRF token." },
+        { status: 403 }
+      );
+    }
+
     if (!requireAdminSession(request)) {
       return NextResponse.json({ ok: false, message: "Administrator authentication is required." }, { status: 401 });
     }

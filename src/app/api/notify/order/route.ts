@@ -1,8 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sendOrderEmail } from "@/lib/email/mailer";
 import { OrderNotificationData } from "@/types/email";
+import { validateOrigin } from "@/lib/csrf";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 export async function POST(request: NextRequest) {
+  if (!validateOrigin(request)) {
+    return NextResponse.json({ ok: false, message: "Untrusted origin." }, { status: 403 });
+  }
+
+  // Rate limit: 10 requests per minute per IP for order notifications
+  const ip = request.headers.get("x-forwarded-for")?.split(",")[0] || "local";
+  const rateLimit = checkRateLimit(`notify-order:${ip}`, 10, 60 * 1000);
+  if (!rateLimit.allowed) {
+    return NextResponse.json(
+      { ok: false, message: `Too many notification requests. Try again in ${rateLimit.retryAfterSeconds} seconds.` },
+      { status: 429 }
+    );
+  }
+
   try {
     const data: OrderNotificationData = await request.json();
     const result = await sendOrderEmail({

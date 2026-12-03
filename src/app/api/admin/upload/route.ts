@@ -1,11 +1,40 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminSession } from "@/lib/admin-session";
 import { uploadImageToStorage, deleteStoredImage, UploadResult } from "@/lib/image-storage";
+import { validateOrigin, validateCsrfToken, CSRF_HEADER_NAME } from "@/lib/csrf";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest) {
   try {
+    // CSRF: Validate Origin/Referer
+    if (!validateOrigin(request)) {
+      return NextResponse.json(
+        { ok: false, message: "Untrusted origin." },
+        { status: 403 }
+      );
+    }
+
+    // CSRF: Validate token for admin mutations
+    const token = request.headers.get(CSRF_HEADER_NAME);
+    if (!validateCsrfToken(request, token)) {
+      return NextResponse.json(
+        { ok: false, message: "Invalid or missing CSRF token." },
+        { status: 403 }
+      );
+    }
+
+    // Rate limit: 20 requests per minute per admin for uploads
+    const ip = request.headers.get("x-forwarded-for")?.split(",")[0] || "local";
+    const rateLimit = checkRateLimit(`admin-upload:${ip}`, 20, 60 * 1000);
+    if (!rateLimit.allowed) {
+      return NextResponse.json(
+        { ok: false, message: `Too many upload requests. Try again in ${rateLimit.retryAfterSeconds} seconds.` },
+        { status: 429 }
+      );
+    }
+
     // 1. Authenticate admin
     if (!requireAdminSession(request)) {
       return NextResponse.json(
@@ -90,6 +119,23 @@ export async function POST(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   try {
+    // CSRF: Validate Origin/Referer
+    if (!validateOrigin(request)) {
+      return NextResponse.json(
+        { ok: false, message: "Untrusted origin." },
+        { status: 403 }
+      );
+    }
+
+    // CSRF: Validate token for admin mutations
+    const token = request.headers.get(CSRF_HEADER_NAME);
+    if (!validateCsrfToken(request, token)) {
+      return NextResponse.json(
+        { ok: false, message: "Invalid or missing CSRF token." },
+        { status: 403 }
+      );
+    }
+
     if (!requireAdminSession(request)) {
       return NextResponse.json(
         { ok: false, message: "Administrator authentication is required." },

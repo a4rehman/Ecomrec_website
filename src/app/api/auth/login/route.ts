@@ -5,6 +5,7 @@ import { isValidEmail, normalizeEmail } from "@/lib/auth-validation";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { ApiResponse, AuthUser } from "@/types/auth";
 import { adminSessionCookieName, createAdminSession, sessionCookieOptions } from "@/lib/admin-session";
+import { validateOrigin } from "@/lib/csrf";
 
 export async function POST(request: NextRequest) {
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0] || "local";
@@ -15,6 +16,11 @@ export async function POST(request: NextRequest) {
       { ok: false, message: `Too many login attempts. Try again in ${rateLimit.retryAfterSeconds} seconds.` },
       { status: 429 }
     );
+  }
+
+  // CSRF: Validate Origin/Referer for state-changing requests
+  if (!validateOrigin(request)) {
+    return NextResponse.json<ApiResponse>({ ok: false, message: "Untrusted origin." }, { status: 403 });
   }
 
   try {

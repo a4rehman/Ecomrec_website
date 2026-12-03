@@ -125,126 +125,112 @@ function parseImages(val: unknown): string[] {
 }
 
 async function queryHomepageSlides(): Promise<BannerSlide[]> {
-  try {
-    if (!process.env.DATABASE_URL) {
-      return HERO_BANNER_SLIDES;
-    }
-
-    // 1. Fetch active configured slider items ordered by sliderOrder
-    let sliderEntries: any[] = [];
-    try {
-      sliderEntries = await prisma.homeSlider.findMany({
-        where: { isActive: true },
-        orderBy: { sliderOrder: "asc" },
-      });
-    } catch (err) {
-      console.warn("home_sliders table query failed (falling back):", err instanceof Error ? err.message : String(err));
-    }
-
-    if (sliderEntries && sliderEntries.length > 0) {
-      const productIds = sliderEntries
-        .map((s) => s.productId)
-        .filter((id) => id && id !== "custom");
-
-      let dbProducts: any[] = [];
-      if (productIds.length > 0) {
-        try {
-          dbProducts = await prisma.product.findMany({
-            where: {
-              id: { in: productIds },
-              status: "published",
-              isActive: true,
-            },
-          });
-        } catch (prodErr) {
-          console.warn("Product lookup for home slider failed:", prodErr);
-        }
-      }
-
-      const productMap = new Map(dbProducts.map((p) => [p.id, p]));
-      const slides: BannerSlide[] = [];
-
-      for (const entry of sliderEntries) {
-        const product = productMap.get(entry.productId);
-        const meta = parseSlideDescription(entry.description);
-
-        let chosenImage = entry.selectedImage?.trim();
-
-        // If no desktop image was explicitly set, fall back to product image if available
-        if (!chosenImage && product) {
-          const productImages = parseImages(product.images);
-          chosenImage = productImages.find((img) => img && !img.startsWith("data:")) || productImages[0];
-        }
-
-        // Avoid empty or data URI images in hero LCP
-        if (!chosenImage || chosenImage.startsWith("data:")) {
-          continue;
-        }
-
-        // Dedicated mobile image with documented fallback to desktop image
-        const mobileImage = meta.mobileImage?.trim() || chosenImage;
-
-        // Custom CTA destination URL with fallback to product slug or shop
-        const href = meta.ctaUrl?.trim() || (product ? `/product/${product.slug}` : "/shop");
-
-        slides.push({
-          id: `slide-${entry.id || (product ? `prod-${product.id}` : Math.random().toString(36).slice(2))}`,
-          tagline: entry.tagline?.trim() || product?.category?.toUpperCase() || "SAWERA COLLECTION",
-          title: entry.title?.trim() || product?.name || "Exclusive Collection",
-          description:
-            meta.description?.trim() ||
-            (product?.fabric
-              ? `${product.fabric} with signature embroidery and graceful drape.`
-              : product?.description?.slice(0, 140)) ||
-            "Handcrafted luxury and artisan detailing.",
-          ctaText: entry.ctaText?.trim() || "SHOP NOW",
-          href,
-          image: chosenImage,
-          desktopImage: chosenImage,
-          mobileImage,
-          ratingText: entry.ratingText?.trim() || "Handcrafted Luxury & Premium Fabrics",
-          objectPosition: entry.objectPosition?.trim() || "center 22%",
-        });
-      }
-
-      if (slides.length > 0) {
-        return slides;
-      }
-    }
-
-    // Fallback: If no slider configured, use top published products with images
-    const publishedProducts = await listProducts(false);
-    if (publishedProducts.length > 0) {
-      const productSlides: BannerSlide[] = [];
-      for (const product of publishedProducts.slice(0, 5)) {
-        const validImage = product.images.find((img) => img && !img.startsWith("data:"));
-        if (!validImage) continue;
-
-        productSlides.push({
-          id: `slide-auto-${product.id}`,
-          tagline: product.category?.toUpperCase() || "NEW ARRIVAL",
-          title: product.name,
-          description: product.fabric ? `${product.fabric} with delicate detailing.` : product.description.slice(0, 120),
-          ctaText: "SHOP NOW",
-          href: `/product/${product.slug}`,
-          image: validImage,
-          desktopImage: validImage,
-          mobileImage: validImage,
-          ratingText: "Handcrafted Luxury & Premium Fabrics",
-          objectPosition: "center 22%",
-        });
-      }
-
-      if (productSlides.length > 0) {
-        return productSlides;
-      }
-    }
-
-    return HERO_BANNER_SLIDES;
-  } catch (err) {
-    console.error("Error generating homepage slides:", err);
+  if (!process.env.DATABASE_URL) {
     return HERO_BANNER_SLIDES;
   }
+
+  // 1. Fetch active configured slider items ordered by sliderOrder
+  const sliderEntries = await prisma.homeSlider.findMany({
+    where: { isActive: true },
+    orderBy: { sliderOrder: "asc" },
+  });
+
+  if (sliderEntries && sliderEntries.length > 0) {
+    const productIds = sliderEntries
+      .map((s) => s.productId)
+      .filter((id) => id && id !== "custom");
+
+    let dbProducts: any[] = [];
+    if (productIds.length > 0) {
+      dbProducts = await prisma.product.findMany({
+        where: {
+          id: { in: productIds },
+          status: "published",
+          isActive: true,
+        },
+      });
+    }
+
+    const productMap = new Map(dbProducts.map((p) => [p.id, p]));
+    const slides: BannerSlide[] = [];
+
+    for (const entry of sliderEntries) {
+      const product = productMap.get(entry.productId);
+      const meta = parseSlideDescription(entry.description);
+
+      let chosenImage = entry.selectedImage?.trim();
+
+      // If no desktop image was explicitly set, fall back to product image if available
+      if (!chosenImage && product) {
+        const productImages = parseImages(product.images);
+        chosenImage = productImages.find((img) => img && !img.startsWith("data:")) || productImages[0];
+      }
+
+      // Avoid empty or data URI images in hero LCP
+      if (!chosenImage || chosenImage.startsWith("data:")) {
+        continue;
+      }
+
+      // Dedicated mobile image with documented fallback to desktop image
+      const mobileImage = meta.mobileImage?.trim() || chosenImage;
+
+      // Custom CTA destination URL with fallback to product slug or shop
+      const href = meta.ctaUrl?.trim() || (product ? `/product/${product.slug}` : "/shop");
+
+      slides.push({
+        id: `slide-${entry.id || (product ? `prod-${product.id}` : Math.random().toString(36).slice(2))}`,
+        tagline: entry.tagline?.trim() || product?.category?.toUpperCase() || "SAWERA COLLECTION",
+        title: entry.title?.trim() || product?.name || "Exclusive Collection",
+        description:
+          meta.description?.trim() ||
+          (product?.fabric
+            ? `${product.fabric} with signature embroidery and graceful drape.`
+            : product?.description?.slice(0, 140)) ||
+          "Handcrafted luxury and artisan detailing.",
+        ctaText: entry.ctaText?.trim() || "SHOP NOW",
+        href,
+        image: chosenImage,
+        desktopImage: chosenImage,
+        mobileImage,
+        ratingText: entry.ratingText?.trim() || "Handcrafted Luxury & Premium Fabrics",
+        objectPosition: entry.objectPosition?.trim() || "center 22%",
+      });
+    }
+
+    if (slides.length > 0) {
+      return slides;
+    }
+  }
+
+  // Fallback: If no slider configured, use top published products with images
+  const publishedProducts = await listProducts(false);
+  if (publishedProducts.length > 0) {
+    const productSlides: BannerSlide[] = [];
+    for (const product of publishedProducts.slice(0, 5)) {
+      const validImage = product.images.find((img) => img && !img.startsWith("data:"));
+      if (!validImage) continue;
+
+      productSlides.push({
+        id: `slide-auto-${product.id}`,
+        tagline: product.category?.toUpperCase() || "NEW ARRIVAL",
+        title: product.name,
+        description: product.fabric ? `${product.fabric} with delicate detailing.` : product.description.slice(0, 120),
+        ctaText: "SHOP NOW",
+        href: `/product/${product.slug}`,
+        image: validImage,
+        desktopImage: validImage,
+        mobileImage: validImage,
+        ratingText: "Handcrafted Luxury & Premium Fabrics",
+        objectPosition: "center 22%",
+      });
+    }
+
+    if (productSlides.length > 0) {
+      return productSlides;
+    }
+  }
+
+  return HERO_BANNER_SLIDES;
 }
 
 export const getCachedHomepageSlides = unstable_cache(

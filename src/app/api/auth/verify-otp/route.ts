@@ -5,6 +5,7 @@ import { isValidEmail, isValidOtp, normalizeEmail } from "@/lib/auth-validation"
 import { prisma } from "@/lib/db";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { ApiResponse, AuthUser } from "@/types/auth";
+import { validateOrigin } from "@/lib/csrf";
 
 const RESET_TOKEN_EXPIRES_IN_MS = 10 * 60 * 1000;
 
@@ -17,6 +18,11 @@ export async function POST(request: NextRequest) {
       { ok: false, message: `Too many OTP attempts. Try again in ${rateLimit.retryAfterSeconds} seconds.` },
       { status: 429 }
     );
+  }
+
+  // CSRF: Validate Origin/Referer
+  if (!validateOrigin(request)) {
+    return NextResponse.json<ApiResponse>({ ok: false, message: "Untrusted origin." }, { status: 403 });
   }
 
   try {

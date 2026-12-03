@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { normalizeEmail } from "@/lib/auth-validation";
+import { getSessionUser } from "@/lib/admin-session";
+import { validateOrigin, validateCsrfToken, CSRF_HEADER_NAME } from "@/lib/csrf";
 
 // admin@saweracollection.com does NOT exist as a Hostinger mailbox and will
 // cause 550 bounce errors. The real admin is provisioned in the database.
@@ -12,11 +14,21 @@ export const revalidate = 0;
 
 export async function GET(request: NextRequest) {
   try {
+    const sessionUser = await getSessionUser(request);
+    if (!sessionUser) {
+      return NextResponse.json({ ok: false, message: "Authentication is required." }, { status: 401 });
+    }
+
     const { searchParams } = new URL(request.url);
     const email = normalizeEmail(searchParams.get("email") || "");
 
     if (!email) {
       return NextResponse.json({ ok: false, message: "Email parameter required" }, { status: 400 });
+    }
+
+    // Only permit access to the authenticated user's own profile
+    if (email.toLowerCase() !== sessionUser.email.toLowerCase()) {
+      return NextResponse.json({ ok: false, message: "You can only view your own profile." }, { status: 403 });
     }
 
     const user = await prisma.user.findUnique({
@@ -49,11 +61,35 @@ export async function GET(request: NextRequest) {
 
 export async function PATCH(request: NextRequest) {
   try {
+    // CSRF: Validate Origin/Referer
+    if (!validateOrigin(request)) {
+      return NextResponse.json({ ok: false, message: "Untrusted origin." }, { status: 403 });
+    }
+
+    // CSRF: Validate token for user mutations
+    const token = request.headers.get(CSRF_HEADER_NAME);
+    if (!validateCsrfToken(request, token)) {
+      return NextResponse.json(
+        { ok: false, message: "Invalid or missing CSRF token." },
+        { status: 403 }
+      );
+    }
+
+    const sessionUser = await getSessionUser(request);
+    if (!sessionUser) {
+      return NextResponse.json({ ok: false, message: "Authentication is required." }, { status: 401 });
+    }
+
     const body = await request.json();
     const { email, name, phone, address, city, zip } = body;
 
     if (!email) {
       return NextResponse.json({ ok: false, message: "Email required" }, { status: 400 });
+    }
+
+    // Only permit modification of the authenticated user's own profile
+    if (email.toLowerCase() !== sessionUser.email.toLowerCase()) {
+      return NextResponse.json({ ok: false, message: "You can only modify your own profile." }, { status: 403 });
     }
 
     const updatedUser = await prisma.user.update({

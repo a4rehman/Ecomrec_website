@@ -5,6 +5,7 @@ import { generateSixDigitOtp, isValidEmail, normalizeEmail } from "@/lib/auth-va
 import { checkRateLimit } from "@/lib/rate-limit";
 import { ApiResponse } from "@/types/auth";
 import { sendRegistrationOtpEmail } from "@/lib/auth-email";
+import { validateOrigin } from "@/lib/csrf";
 
 const OTP_EXPIRES_IN_MS = 10 * 60 * 1000;
 
@@ -17,6 +18,11 @@ export async function POST(request: NextRequest) {
       { ok: false, message: `Too many OTP requests. Try again in ${rateLimit.retryAfterSeconds} seconds.` },
       { status: 429 }
     );
+  }
+
+  // CSRF: Validate Origin/Referer
+  if (!validateOrigin(request)) {
+    return NextResponse.json<ApiResponse>({ ok: false, message: "Untrusted origin." }, { status: 403 });
   }
 
   try {

@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { NextRequest } from "next/server";
+import { prisma } from "@/lib/db";
 
 const COOKIE_NAME = "sawera_session";
 const MAX_AGE_SECONDS = 60 * 60 * 12;
@@ -7,11 +8,8 @@ const MAX_AGE_SECONDS = 60 * 60 * 12;
 type SessionPayload = { id: string; role: string; expiresAt: number };
 
 function secret() {
-  // DATABASE_URL is server-only and already required by this application. It
-  // provides a secure continuity fallback for existing deployments while a
-  // dedicated ADMIN_SESSION_SECRET can be added independently.
-  const value = process.env.ADMIN_SESSION_SECRET || process.env.DATABASE_URL;
-  if (!value) throw new Error("A server session secret is not configured.");
+  const value = process.env.ADMIN_SESSION_SECRET;
+  if (!value) throw new Error("ADMIN_SESSION_SECRET is not configured.");
   return value;
 }
 
@@ -29,7 +27,7 @@ export function createAdminSession(user: { id: string; role: string }) {
 }
 
 export function sessionCookieOptions() {
-  return { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax" as const, path: "/", maxAge: MAX_AGE_SECONDS };
+  return { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict" as const, path: "/", maxAge: MAX_AGE_SECONDS };
 }
 
 export function requireAdminSession(request: NextRequest) {
@@ -46,6 +44,28 @@ export function requireAdminSession(request: NextRequest) {
     return decoded.role === "admin" && decoded.expiresAt > Date.now();
   } catch {
     return false;
+  }
+}
+
+export async function getSessionUser(request: NextRequest) {
+  const raw = request.cookies.get(COOKIE_NAME)?.value;
+  if (!raw) return null;
+  const [payload, signature] = raw.split(".");
+  if (!payload || !signature) return null;
+  const expected = sign(payload);
+  const actualBytes = Buffer.from(signature);
+  const expectedBytes = Buffer.from(expected);
+  if (actualBytes.length !== expectedBytes.length || !timingSafeEqual(actualBytes, expectedBytes)) return null;
+  try {
+    const decoded = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as SessionPayload;
+    if (!decoded.id || decoded.expiresAt <= Date.now()) return null;
+    const user = await prisma.user.findUnique({
+      where: { id: decoded.id },
+      select: { id: true, name: true, email: true, role: true, emailVerified: true },
+    });
+    return user;
+  } catch {
+    return null;
   }
 }
 

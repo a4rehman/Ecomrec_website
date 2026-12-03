@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { requireAdminSession } from "@/lib/admin-session";
+import { requireAdminSession, getSessionUser } from "@/lib/admin-session";
+import { validateOrigin } from "@/lib/csrf";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -12,6 +14,21 @@ const ACTIVE_COUPONS: Record<string, number> = {
 
 export async function POST(request: NextRequest) {
   try {
+    // CSRF: Validate Origin/Referer for state-changing requests
+    if (!validateOrigin(request)) {
+      return NextResponse.json({ ok: false, message: "Untrusted origin." }, { status: 403 });
+    }
+
+    // Rate limit: 10 requests per minute per IP for order creation
+    const ip = request.headers.get("x-forwarded-for")?.split(",")[0] || "local";
+    const rateLimit = checkRateLimit(`order-create:${ip}`, 10, 60 * 1000);
+    if (!rateLimit.allowed) {
+      return NextResponse.json(
+        { ok: false, message: `Too many order attempts. Try again in ${rateLimit.retryAfterSeconds} seconds.` },
+        { status: 429 }
+      );
+    }
+
     const body = await request.json();
     const { id, name, email, address, city, zip, phone, status, date, items, method, couponCode } = body;
 
@@ -145,12 +162,34 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const userEmail = searchParams.get("email");
 
-    // Security: Authenticate admin when fetching all customer orders (no email filter)
-    if (!userEmail && !requireAdminSession(request)) {
+    // Identify the authenticated user from a trusted server-side session
+    const sessionUser = await getSessionUser(request);
+    if (!sessionUser) {
       return NextResponse.json(
-        { ok: false, message: "Administrator authentication is required." },
+        { ok: false, message: "Authentication is required." },
         { status: 401 }
       );
+    }
+
+    const isAdmin = sessionUser.role === "admin";
+
+    // No email filter: only admins may retrieve all orders
+    if (!userEmail) {
+      if (!isAdmin) {
+        return NextResponse.json(
+          { ok: false, message: "Administrator authentication is required." },
+          { status: 403 }
+        );
+      }
+    } else {
+      // Email filter: admins may look up any customer's orders;
+      // customers may only look up their own orders.
+      if (!isAdmin && sessionUser.email.toLowerCase() !== userEmail.toLowerCase()) {
+        return NextResponse.json(
+          { ok: false, message: "You can only view your own orders." },
+          { status: 403 }
+        );
+      }
     }
 
     const whereCondition = userEmail ? { email: userEmail.toLowerCase() } : {};
@@ -233,8 +272,8 @@ export async function GET(request: NextRequest) {
 
       return NextResponse.json({ ok: true, orders: formattedOrders }, { status: 200 });
     } catch (dbError) {
-      console.warn("Database fetch unavailable:", dbError);
-      return NextResponse.json({ ok: true, orders: [] }, { status: 200 });
+      console.error("Database fetch failed:", dbError instanceof Error ? dbError.message : String(dbError));
+      return NextResponse.json({ ok: false, message: "Database unavailable" }, { status: 503 });
     }
   } catch (error: any) {
     console.error("Order fetch API error:", error);

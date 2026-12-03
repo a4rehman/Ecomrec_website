@@ -1,11 +1,31 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { requireAdminSession } from "@/lib/admin-session";
+import { validateOrigin, validateCsrfToken, CSRF_HEADER_NAME } from "@/lib/csrf";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
+    // CSRF: Validate Origin/Referer
+    if (!validateOrigin(_request)) {
+      return NextResponse.json({ ok: false, message: "Untrusted origin." }, { status: 403 });
+    }
+
+    // CSRF: Validate token for admin mutations
+    const token = _request.headers.get(CSRF_HEADER_NAME);
+    if (!validateCsrfToken(_request, token)) {
+      return NextResponse.json(
+        { ok: false, message: "Invalid or missing CSRF token." },
+        { status: 403 }
+      );
+    }
+
+    if (!requireAdminSession(_request)) {
+      return NextResponse.json({ ok: false, message: "Administrator authentication is required." }, { status: 401 });
+    }
+
     const { id } = await params;
 
     const user = await prisma.user.findUnique({ where: { id } });

@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { sendOrderStatusEmail, OrderItemSummary } from "@/lib/email/mailer";
-import { requireAdminSession } from "@/lib/admin-session";
+import { requireAdminSession, getSessionUser } from "@/lib/admin-session";
+import { validateOrigin, validateCsrfToken, CSRF_HEADER_NAME } from "@/lib/csrf";
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -9,6 +10,14 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     if (!id || typeof id !== "string") {
       return NextResponse.json({ ok: false, message: "Valid Order ID is required." }, { status: 400 });
     }
+
+    // Authorization: validate session BEFORE any database query
+    const sessionUser = await getSessionUser(request);
+    if (!sessionUser) {
+      return NextResponse.json({ ok: false, message: "Authentication is required." }, { status: 401 });
+    }
+
+    const isAdmin = sessionUser.role === "admin";
 
     const order = await prisma.order.findUnique({
       where: { id },
@@ -19,13 +28,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       return NextResponse.json({ ok: false, message: `Order #${id} not found.` }, { status: 404 });
     }
 
-    // Security: Only admin or the customer who placed the order can view details
-    const isAdmin = requireAdminSession(request);
-    const { searchParams } = new URL(request.url);
-    const clientEmail = searchParams.get("email");
-
-    if (!isAdmin && (!clientEmail || clientEmail.toLowerCase() !== order.email.toLowerCase())) {
-      return NextResponse.json({ ok: false, message: "Unauthorized access to order details." }, { status: 401 });
+    // Access control: admin can view any order; customer can view only their own
+    if (!isAdmin && sessionUser.email.toLowerCase() !== order.email.toLowerCase()) {
+      // Privacy-preserving: do not reveal whether this order ID exists for another customer
+      return NextResponse.json({ ok: false, message: `Order #${id} not found.` }, { status: 404 });
     }
 
     // Enrich items with image and SKU if available from product catalog
@@ -104,6 +110,29 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
+    // CSRF: Validate Origin/Referer
+    if (!validateOrigin(request)) {
+      return NextResponse.json({ ok: false, message: "Untrusted origin." }, { status: 403 });
+    }
+
+    // CSRF: Validate token for admin mutations
+    const token = request.headers.get(CSRF_HEADER_NAME);
+    if (!validateCsrfToken(request, token)) {
+      return NextResponse.json(
+        { ok: false, message: "Invalid or missing CSRF token." },
+        { status: 403 }
+      );
+    }
+
+    // Authorization: require admin session before any database access
+    const sessionUser = await getSessionUser(request);
+    if (!sessionUser) {
+      return NextResponse.json({ ok: false, message: "Authentication is required." }, { status: 401 });
+    }
+    if (sessionUser.role !== "admin") {
+      return NextResponse.json({ ok: false, message: "Administrator access is required." }, { status: 403 });
+    }
+
     const { id } = await params;
     const body = await request.json();
     const { status } = body;
@@ -182,6 +211,20 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
+    // CSRF: Validate Origin/Referer
+    if (!validateOrigin(request)) {
+      return NextResponse.json({ ok: false, message: "Untrusted origin." }, { status: 403 });
+    }
+
+    // CSRF: Validate token for admin mutations
+    const token = request.headers.get(CSRF_HEADER_NAME);
+    if (!validateCsrfToken(request, token)) {
+      return NextResponse.json(
+        { ok: false, message: "Invalid or missing CSRF token." },
+        { status: 403 }
+      );
+    }
+
     if (!requireAdminSession(request)) {
       return NextResponse.json({ ok: false, message: "Administrator authentication is required." }, { status: 401 });
     }

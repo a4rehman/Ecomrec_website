@@ -66,16 +66,11 @@ export async function GET(request: NextRequest) {
         totalPages,
       });
     } catch (dbErr: any) {
-      console.warn("[admin-mail] DB query failed or table not yet migrated:", dbErr?.message || dbErr);
-      return NextResponse.json({
-        ok: true,
-        logs: [],
-        totalCount: 0,
-        sentCount: 0,
-        failedCount: 0,
-        page: 1,
-        totalPages: 1,
-      });
+      console.error("[admin-mail] DB query failed:", dbErr?.message || dbErr);
+      return NextResponse.json(
+        { ok: false, message: "Database unavailable" },
+        { status: 500 }
+      );
     }
   } catch (err: any) {
     console.error("[admin-mail] Error in GET /api/admin/mail:", err);

@@ -246,3 +246,10 @@ __marimo__/
 src/app/api/auth/forgot-password 
 
 Ecomrec_website-main/
+
+# Database files - never commit development/production databases
+*.db
+*.sqlite
+*.sqlite3
+prisma/dev.db
+prisma/*.db

@@ -4,6 +4,7 @@ import type { Product } from "@/data/products";
 import { findProduct, productWriteData, safeDatabaseMessage, toProduct } from "@/lib/product-service";
 import { requireAdminSession } from "@/lib/admin-session";
 import { prisma } from "@/lib/db";
+import { validateOrigin, validateCsrfToken, CSRF_HEADER_NAME } from "@/lib/csrf";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -30,6 +31,20 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
+    // CSRF: Validate Origin/Referer
+    if (!validateOrigin(request)) {
+      return NextResponse.json({ ok: false, message: "Untrusted origin." }, { status: 403 });
+    }
+
+    // CSRF: Validate token for admin mutations
+    const token = request.headers.get(CSRF_HEADER_NAME);
+    if (!validateCsrfToken(request, token)) {
+      return NextResponse.json(
+        { ok: false, message: "Invalid or missing CSRF token." },
+        { status: 403 }
+      );
+    }
+
     if (!requireAdminSession(request)) {
       return NextResponse.json({ ok: false, message: "Administrator authentication is required." }, { status: 401 });
     }
@@ -57,6 +72,20 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
+    // CSRF: Validate Origin/Referer
+    if (!validateOrigin(request)) {
+      return NextResponse.json({ ok: false, message: "Untrusted origin." }, { status: 403 });
+    }
+
+    // CSRF: Validate token for admin mutations
+    const token = request.headers.get(CSRF_HEADER_NAME);
+    if (!validateCsrfToken(request, token)) {
+      return NextResponse.json(
+        { ok: false, message: "Invalid or missing CSRF token." },
+        { status: 403 }
+      );
+    }
+
     if (!requireAdminSession(request)) {
       return NextResponse.json({ ok: false, message: "Administrator authentication is required." }, { status: 401 });
     }
